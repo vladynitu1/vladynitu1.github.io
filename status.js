@@ -25,8 +25,12 @@
   function set(k,v){ mem[k]=v; if (LS) LS.setItem(k,v); else if (SS) SS.setItem(k,v); }
   function isAdmin(){ try { return !!localStorage.getItem('emx_gh_token'); } catch(e){ return false; } }
 
-  var id = get('st_id');
-  if (!id) { id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2,8); set('st_id', id); }
+  function ck(n){ try { var m = document.cookie.match(new RegExp('(?:^|; )' + n + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : null; } catch(e){ return null; } }
+  function setCk(n, v){ try { document.cookie = n + '=' + encodeURIComponent(v) + '; max-age=315360000; path=/; SameSite=Lax'; } catch(e){} }
+  var id = get('st_id') || ck('st_id');
+  if (!id) id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+  set('st_id', id); setCk('st_id', id);
+  var halted = false;   // true cât timp dispozitivul e blocat / își reintroduce numele
   var PAGE = location.pathname.split('/').pop().replace(/\.html$/,'') || 'index';
   var PAGES = { index:'Acasă', fisalucru:'Fișă de lucru', salariu:'Calcul salariu', fisapontaj:'Pontaj', test:'Pontaj (test)', intarzieri:'Întârzieri', bani:'Bani de luat', cs2:'CS2', am:'AM', turnus:'Turnus' };
 
@@ -80,7 +84,15 @@
     '.st-row .st-n{flex:1;min-width:0;font-size:14px;font-weight:600;word-break:break-word}' +
     '.st-row .st-s{flex:0 0 100%;box-sizing:border-box;padding-left:18px;font:11px/1.4 "Share Tech Mono",monospace;color:var(--txtm,#aaa);text-align:left;white-space:normal}' +
     '.st-note{font-size:12px;color:var(--txtm,#aaa);line-height:1.5}' +
-    '.st-box input.st-q{margin-bottom:6px;padding:8px 10px;font-size:14px}';
+    '.st-box input.st-q{margin-bottom:6px;padding:8px 10px;font-size:14px}' +
+    '.st-act{flex:0 0 100%;box-sizing:border-box;padding:5px 0 2px 18px;display:flex;flex-wrap:wrap;gap:8px}' +
+    '.st-ab{padding:6px 11px;border-radius:8px;border:1px solid var(--bord2,#333);background:var(--surf2,#181818);color:var(--txt,#eee);font:600 12px \"Exo 2\",system-ui,sans-serif;cursor:pointer}' +
+    '.st-ab:disabled{opacity:.5;cursor:default}.st-ab.red{border-color:#ff6b6b;color:#ff6b6b}.st-ab.grn{border-color:#2ee66b;color:#2ee66b}' +
+    '.st-row.blk .st-n{color:#ff6b6b}.st-row.blk .st-d{background:#ff6b6b}' +
+    '#st-blk{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;text-align:center;' +
+      'background:#050505;color:#f0d8d8;font-family:\"Exo 2\",system-ui,sans-serif}' +
+    '#st-blk .st-bi{font-size:54px;line-height:1}#st-blk h2{margin:14px 0 8px;font-size:22px;font-weight:700}' +
+    '#st-blk p{margin:0;max-width:340px;font-size:14px;line-height:1.55;color:#c08a8a}';
   document.head.appendChild(css);
 
   function onReady(fn){ if (document.body) fn(); else document.addEventListener('DOMContentLoaded', fn, { once:true }); }
@@ -107,17 +119,38 @@
     setTimeout(function(){ iN.focus(); }, 50);
 
     function submit(){
+      if (btn.disabled) return;
       var a = clean(iN.value), b = clean(iP.value);
       if (letters(a) < 2 || letters(b) < 2) { err.textContent = 'Completează numele și prenumele .'; return; }
       var n = tcase(a) + ' ' + tcase(b);
-      set('emx_member', JSON.stringify({ n:n, t:Date.now() }));
-      member = { n:n };
-      document.documentElement.style.overflow = prevOv;
-      ov.parentNode.removeChild(ov);
-      done();
+      btn.disabled = true;
+      var rsP = CONFIGURED ? api('/reset/' + nameKey(n)).catch(function(){ return undefined; }) : Promise.resolve(undefined);
+      rsP.then(function(rs){
+        var m = { n:n, t:Date.now() }; if (rs !== undefined) m.rs = rs;
+        set('emx_member', JSON.stringify(m));
+        member = m;
+        document.documentElement.style.overflow = prevOv;
+        ov.parentNode.removeChild(ov);
+        done();
+      });
     }
     btn.onclick = submit;
     [iN, iP].forEach(function(i){ i.addEventListener('keydown', function(e){ if (e.key === 'Enter') submit(); }); });
+  }
+
+  /* ---------- ecranul „Acces blocat” ---------- */
+  function showBlocked(){
+    if (document.getElementById('st-blk') || !document.body) return;
+    var ov = el('div', { id:'st-blk', role:'alertdialog', 'aria-modal':'true' });
+    ov.appendChild(el('div', { 'class':'st-bi' }, '⛔'));
+    ov.appendChild(el('h2', null, 'Acces blocat'));
+    ov.appendChild(el('p', null, 'Administratorul site-ului a blocat accesul de pe acest dispozitiv.'));
+    document.body.appendChild(ov);
+    document.documentElement.style.overflow = 'hidden';
+  }
+  function hideBlocked(){
+    var o = document.getElementById('st-blk');
+    if (o) { o.parentNode.removeChild(o); document.documentElement.style.overflow = ''; }
   }
 
   /* ---------- „pastila” de jos ---------- */
@@ -201,22 +234,61 @@
   function showTotal(){
     openList('Toți membrii', function(body, h){
       if (!provider.members) { body.textContent = ''; body.appendChild(el('div', { 'class':'st-note' }, 'Lista completă cu nume se păstrează în baza de date Firebase. Completează DB_URL în status.js (instrucțiunile sunt în conversație) și lista va apărea aici. Până atunci se văd doar cei online acum (apasă pe „online”).')); return; }
-      return Promise.all([provider.members(), provider.online()]).then(function(res){
-        var all = res[0], onl = {}; res[1].forEach(function(m){ onl[m.id] = 1; });
-        body.textContent = '';
-        h.textContent = 'Toți membrii (' + all.length + ')';
-        var q = el('input', { 'class':'st-q', type:'text', placeholder:'Caută după nume...' }); body.appendChild(q);
-        var holder = el('div'); body.appendChild(holder);
-        all.sort(function(a,b){ return (b.l||0) - (a.l||0); });
-        function draw(){
-          var t = clean(q.value).toLowerCase(); holder.textContent = '';
-          all.filter(function(m){ return !t || (m.n||'').toLowerCase().indexOf(t) >= 0; }).forEach(function(m){
-            holder.appendChild(row(m.n || 'Fără nume', 'prima dată: ' + fmt(m.f) + ' · ultima: ' + fmt(m.l), !!onl[m.id]));
-          });
-          if (!holder.firstChild) holder.appendChild(el('div', { 'class':'st-note' }, 'Niciun rezultat.'));
-        }
-        q.addEventListener('input', draw); draw();
-      });
+      var all = [], onl = {}, blk = {}, q = null, holder = null;
+      function draw(){
+        var t = clean(q.value).toLowerCase(); holder.textContent = '';
+        all.filter(function(m){ return !t || (m.n||'').toLowerCase().indexOf(t) >= 0; }).forEach(function(m){
+          var isBlk = !!blk[m.id], isMe = m.id === myKey(), nd = m.d ? Object.keys(m.d).length : 0;
+          var r = row((m.n || 'Fără nume') + (isBlk ? ' · BLOCAT' : ''),
+            'prima dată: ' + fmt(m.f) + ' · ultima: ' + fmt(m.l) + (nd ? ' · ' + nd + (nd === 1 ? ' dispozitiv' : ' dispozitive') : ''), !!onl[m.id]);
+          if (isBlk) r.className += ' blk';
+          if (!isMe) {
+            var acts = el('div', { 'class':'st-act' });
+            if (isBlk) {
+              var u = el('button', { 'class':'st-ab grn', type:'button' }, 'Deblochează');
+              u.onclick = function(){ run(u, function(){ return firebase.unblock(m); }); };
+              acts.appendChild(u);
+            } else {
+              var b = el('button', { 'class':'st-ab red', type:'button' }, 'Blochează');
+              b.onclick = function(){
+                if (!confirm('Blochezi pe „' + (m.n || 'acest utilizator') + '”? Nu va mai avea acces deloc de pe dispozitivele lui.')) return;
+                run(b, function(){ return firebase.block(m); });
+              };
+              var d = el('button', { 'class':'st-ab', type:'button' }, 'Șterge');
+              d.onclick = function(){
+                if (!confirm('Ștergi „' + (m.n || 'acest utilizator') + '”? Dispare din listă și i se cere din nou numele și prenumele la următoarea intrare.')) return;
+                run(d, function(){ return firebase.remove(m); });
+              };
+              acts.appendChild(b); acts.appendChild(d);
+            }
+            r.appendChild(acts);
+          }
+          holder.appendChild(r);
+        });
+        if (!holder.firstChild) holder.appendChild(el('div', { 'class':'st-note' }, 'Niciun rezultat.'));
+      }
+      function load(){
+        return Promise.all([provider.members(), provider.online(), provider.blocked ? provider.blocked() : Promise.resolve({})]).then(function(res){
+          all = res[0]; onl = {}; res[1].forEach(function(m){ onl[m.id] = 1; }); blk = res[2] || {};
+          all.sort(function(a,b){ return (b.l||0) - (a.l||0); });
+          if (!q) {
+            body.textContent = '';
+            q = el('input', { 'class':'st-q', type:'text', placeholder:'Caută după nume...' }); body.appendChild(q);
+            holder = el('div'); body.appendChild(holder);
+            q.addEventListener('input', draw);
+          }
+          h.textContent = 'Toți membrii (' + all.length + ')';
+          draw();
+        });
+      }
+      function run(btn, fn){
+        btn.disabled = true;
+        fn().then(load).catch(function(e){
+          btn.disabled = false;
+          alert('Nu s-a putut face acțiunea (' + explain(e) + '). Verifică regulile Firebase: trebuie să permită citire și scriere și pe „blocked” și „reset”.');
+        });
+      }
+      return load();
     });
   }
   pill.addEventListener('click', function(e){
@@ -240,19 +312,41 @@
     });
   }
   var firebase = {
-    beat: function(){ return jput('/presence/' + myKey(), { t:Date.now(), p:PAGE, n:member.n }).catch(function(e){ showErr(explain(e)); }); },
+    beat: function(){ if (halted || !member) return Promise.resolve(); return jput('/presence/' + myKey(), { t:Date.now(), p:PAGE, n:member.n }).catch(function(e){ showErr(explain(e)); }); },
     register: function(){
       var key = myKey(), known = get('st_reg') === key, sv = { '.sv':'timestamp' };
+      var dev = 'd/' + id;
       // prima dată pe acest dispozitiv: dacă numele există deja (înregistrat de alt dispozitiv), doar actualizez „ultima intrare”
-      var p = known ? jput('/members/' + key, { l:sv }, 'PATCH')
+      var p = known ? (function(){ var b = { l:sv }; b[dev] = sv; return jput('/members/' + key, b, 'PATCH'); })()
                     : api('/members/' + key + '/f').then(function(f){
-                        var body = { l:sv }; if (f == null) { body.n = member.n; body.f = sv; }
+                        var body = { l:sv }; body[dev] = sv; if (f == null) { body.n = member.n; body.f = sv; }
                         return jput('/members/' + key, body, 'PATCH');
                       });
       return p.then(function(){ set('st_reg', key); }).catch(function(e){ showErr(explain(e)); });
     },
     online: fbOnlineList,
-    members: function(){ return api('/members').then(function(o){ o = o || {}; return Object.keys(o).map(function(k){ var v = o[k] || {}; return { id:k, n:v.n, f:v.f, l:v.l }; }); }); },
+    members: function(){ return api('/members').then(function(o){ o = o || {}; return Object.keys(o).map(function(k){ var v = o[k] || {}; return { id:k, n:v.n, f:v.f, l:v.l, d:v.d }; }); }); },
+    blocked: function(){ return api('/blocked?shallow=true').then(function(o){ return o || {}; }); },
+    /* Blochează: numele (orice dispozitiv cu acest nume) + fiecare dispozitiv cunoscut al membrului */
+    block: function(m){
+      var sv = { '.sv':'timestamp' }, patch = {};
+      patch[m.id] = { n:m.n || '', t:sv };
+      Object.keys(m.d || {}).forEach(function(dk){ patch[dk] = { n:m.n || '', t:sv, d:1 }; });
+      return jput('/blocked', patch, 'PATCH');
+    },
+    unblock: function(m){
+      var patch = {}; patch[m.id] = null;
+      Object.keys(m.d || {}).forEach(function(dk){ patch[dk] = null; });
+      return jput('/blocked', patch, 'PATCH');
+    },
+    /* Șterge: dispare din listă; dispozitivele lui vor cere din nou numele și prenumele */
+    remove: function(m){
+      return Promise.all([
+        api('/members/' + m.id, { method:'DELETE' }),
+        api('/presence/' + m.id, { method:'DELETE' }),
+        jput('/reset/' + m.id, { '.sv':'timestamp' })
+      ]);
+    },
     total: function(){ return api('/members?shallow=true').then(function(o){ return o ? Object.keys(o).length : 0; }); },
     cleanup: function(){
       if (Math.random() > 0.15) return;
@@ -304,16 +398,60 @@
 
   /* ---------- pornire ---------- */
   function startFirebase(){
-    firebase.beat().then(firebase.register).then(function(){ refresh(); firebase.cleanup(); });
+    var started = false;
+    function launch(){
+      if (started) return; started = true;
+      firebase.beat().then(firebase.register).then(function(){ refresh(); firebase.cleanup(); });
+    }
     function refresh(){
+      if (halted || !member) return;
       Promise.all([ firebase.online(), firebase.total() ]).then(function(res){
         var on = Math.max(1, res[0].length), tot = Math.max(on, res[1] || 0);
         clearErr(); render(on, tot);
       }).catch(function(e){ showErr(explain(e)); });
     }
-    setInterval(firebase.beat, BEAT_MS); setInterval(refresh, POLL_MS);
-    document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') firebase.beat().then(refresh); });
-    window.addEventListener('pageshow', function(){ firebase.beat(); });
+    /* blocat? / șters de admin? (admin-ul nu e niciodată blocat) */
+    function check(){
+      if (isAdmin()) return Promise.resolve({});
+      var k = myKey();
+      return Promise.all([ api('/blocked?shallow=true'), api('/reset/' + k) ]).then(function(r){
+        var bl = r[0] || {}, rs = r[1];
+        if (bl[id] || bl[k]) return { blocked:true, bl:bl };
+        if (rs != null && member.rs !== rs) return { reset:true };
+        return {};
+      }).catch(function(){ return { fail:true }; });
+    }
+    function doReset(){
+      halted = true;
+      api('/presence/' + myKey(), { method:'DELETE', keepalive:true }).catch(function(){});
+      try { ['emx_member','st_reg'].forEach(function(k){ if (LS) LS.removeItem(k); if (SS) SS.removeItem(k); delete mem[k]; }); } catch(e){}
+      member = null;
+      pill.classList.remove('on');
+      showGate(function(){ halted = false; started = false; control(); });
+    }
+    function control(){
+      if (!member) return Promise.resolve(false);
+      return check().then(function(c){
+        if (c.fail) return !halted;
+        if (c.blocked) {
+          halted = true; set('st_blk', '1'); showBlocked();
+          // notez dispozitivul ca blocat, ca blocarea să țină și dacă își schimbă numele
+          var sv = { '.sv':'timestamp' }, k = myKey();
+          if (!c.bl[id]) {
+            jput('/blocked/' + id, { n:member.n, t:sv, d:1 }).catch(function(){});
+            var pd = {}; pd['d/' + id] = sv; jput('/members/' + k, pd, 'PATCH').catch(function(){});
+          }
+          return false;
+        }
+        if (c.reset) { hideBlocked(); doReset(); return false; }
+        set('st_blk', '0'); hideBlocked(); halted = false; launch(); return true;
+      });
+    }
+    control();
+    setInterval(function(){ if (!halted) firebase.beat(); }, BEAT_MS);
+    setInterval(function(){ control().then(function(ok){ if (ok) refresh(); }); }, POLL_MS);
+    document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') control().then(function(ok){ if (ok) firebase.beat().then(refresh); }); });
+    window.addEventListener('pageshow', function(){ if (!halted) firebase.beat(); });
   }
 
   function startPublic(){
@@ -339,5 +477,21 @@
   }
 
   function boot(){ if (CONFIGURED) startFirebase(); else startPublic(); }
-  onReady(function(){ if (member) boot(); else showGate(boot); });
+  /* dispozitiv blocat: ecranul apare imediat (din memorie), apoi se verifică în baza de date */
+  function preCheck(){
+    api('/blocked?shallow=true').then(function(bl){
+      if (bl && bl[id]) {
+        set('st_blk', '1'); showBlocked();
+        var t = setInterval(function(){
+          api('/blocked?shallow=true').then(function(b){ if (!b || !b[id]) { clearInterval(t); set('st_blk', '0'); location.reload(); } }).catch(function(){});
+        }, 20000);
+      } else { set('st_blk', '0'); hideBlocked(); showGate(boot); }
+    }).catch(function(){ showGate(boot); });
+  }
+  onReady(function(){
+    if (CONFIGURED && !isAdmin() && get('st_blk') === '1') showBlocked();
+    if (member) boot();
+    else if (CONFIGURED && !isAdmin()) preCheck();
+    else showGate(boot);
+  });
 })();
