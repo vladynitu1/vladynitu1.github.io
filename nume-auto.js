@@ -64,7 +64,7 @@
   function isNameFragment(t){
     if (!t || /\d/.test(t)) return false;
     var words = t.split(/\s+/).filter(Boolean);
-    if (words.length > 0 && words.every(function(w){ return NON_NAME.has(w); })) return false;
+    if (words.length > 0 && words.every(function(w){ return NON_NAME.has(w) || /^efect?$/i.test(w); })) return false;
     return t.replace(/[^a-zA-ZăâîșțĂÂÎȘȚ]/g, '').length >= 1;
   }
   function namesFromRows(rows){
@@ -91,12 +91,15 @@
       }
       var fest = -1;
       for (i = 0; i < roleIdx; i++) if (b.allRows[i].items.some(function(it){ return it.str === 'Festive'; })) { fest = i; break; }
-      var sf = [], ff = [];
+      var sf = [], ff = [], nrows = [];
       for (i = 0; i < roleIdx; i++) {
         var frags = b.allRows[i].items.filter(function(it){ return it.x < maxX; }).map(function(it){ return it.str; }).filter(isNameFragment);
         if (!frags.length) continue;
+        nrows.push({ i: i, n: frags.length });
         if (fest === -1 || i <= fest) sf = sf.concat(frags); else ff = ff.concat(frags);
       }
+      // prenumele pe rândul „Festive”, fără nimic după el (ex. PARASCHIV / DENISA)
+      if (!ff.length && fest !== -1 && nrows.length >= 2 && nrows[nrows.length - 1].i === fest) ff = sf.splice(sf.length - nrows[nrows.length - 1].n);
       var s = sf.join(''), f = ff.join('');
       if (s || f) out.push({ n: (s + ' ' + f).trim(), s: s, f: f });
     });
@@ -116,7 +119,7 @@
     return metaP;
   }
   async function namesOfDoc(d){
-    var ck = 'emx_nm1_' + d.id;
+    var ck = 'emx_nm2_' + d.id;
     try { var c = localStorage.getItem(ck); if (c) return JSON.parse(c); } catch(e){}
     var data = await ghJson('data/' + d._cat + '/' + d.id + '.json');
     if (!data || !Array.isArray(data.rows)) return [];

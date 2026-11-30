@@ -730,7 +730,7 @@ function splitBlocksStructured(rows){
       if(!t) return false;
       if(/\d/.test(t)) return false;
       const words = t.split(/\s+/).filter(Boolean);
-      if(words.length > 0 && words.every(w => NON_NAME.has(w))) return false;
+      if(words.length > 0 && words.every(w => NON_NAME.has(w) || /^efect?$/i.test(w))) return false; // "Serv efec" (fără t) apare la capăt de pagină
       const letters = t.replace(/[^a-zA-ZăâîșțĂÂÎȘȚ]/g, '');
       return letters.length >= 1;
     }
@@ -744,12 +744,18 @@ function splitBlocksStructured(rows){
     for(let i=0;i<roleRowIdx;i++){
       if(b.allRows[i].items.some(it=>it.str === 'Festive')){ festiveRowIdx = i; break; }
     }
-    const surnameFrags = [], firstnameFrags = [];
+    const surnameFrags = [], firstnameFrags = [], nameRows = [];
     for(let i=0;i<roleRowIdx;i++){
       const frags = b.allRows[i].items.filter(it=>it.x < nameColMaxX).map(it=>it.str).filter(isNameFragment);
       if(frags.length === 0) continue;
+      nameRows.push({ i, n: frags.length });
       if(festiveRowIdx === -1 || i <= festiveRowIdx) surnameFrags.push(...frags);
       else firstnameFrags.push(...frags);
+    }
+    // Variantă de fișă în care PRENUMELE e chiar pe rândul „Festive” și nu mai urmează nimic după el
+    // (ex. PARASCHIV / DENISA): rândul acela e prenumele, nu continuarea numelui de familie.
+    if(firstnameFrags.length === 0 && festiveRowIdx !== -1 && nameRows.length >= 2 && nameRows[nameRows.length-1].i === festiveRowIdx){
+      firstnameFrags.push(...surnameFrags.splice(surnameFrags.length - nameRows[nameRows.length-1].n));
     }
     const surname = surnameFrags.join('');
     const firstname = firstnameFrags.join('');
@@ -965,7 +971,7 @@ async function preiaNume(name){
 init();
 </script>
 <script src="sticky.js?v=1" defer></script>
-<script src="nume-auto.js?v=1" defer></script>
+<script src="nume-auto.js?v=2" defer></script>
 <script src="status.js?v=8" defer></script>
 <script src="semnatura.js?v=2" defer></script>
 </body>
