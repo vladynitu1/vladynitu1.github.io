@@ -1,4 +1,4 @@
-/* ===== Teme site: Clasic / Crăciun / Paște / Anul Nou =====
+/* ===== Teme site: Clasic / Iarnă / Crăciun / Ziua României / Paște / Anul Nou =====
    Se încarcă în <head> pe fiecare pagină. Setarea e salvată în data/theme.json și se aplică tuturor vizitatorilor.
    Două moduri:  manual  → tema aleasă de admin;
                  auto    → programare pe date: de la 00:00 (ora României) în ziua indicată se aplică tema respectivă,
@@ -12,8 +12,12 @@
 
   var THEMES = {
     clasic:  { label:'Clasic',   emoji:'🔴', sw:['#ff1f3d','#0d0808','#5c1c1c'], decor:null },
+    iarna:   { label:'Iarnă',    emoji:'❄️', sw:['#6cc6ff','#0a121d','#3a6a94'], decor:'winter', greet:'❄️ Iarnă plăcută! ❄️',
+      main:{ bg:'#030710', s1:'#09111c', s2:'#0e1a2a', s3:'#142538', b1:'#1f4263', b2:'#3a6a94', ac:'#6cc6ff', ac2:'#a8defc', grid:'108,198,255' } },
     craciun: { label:'Crăciun',  emoji:'🎄', sw:['#ff2d3f','#0a130b','#2f6b36'], decor:'snow', greet:'🎄 Crăciun Fericit! 🎅',
       main:{ bg:'#040805', s1:'#0a130b', s2:'#0f1c11', s3:'#152617', b1:'#1f4a24', b2:'#2f6b36', ac:'#ff2d3f', ac2:'#ff6b75', grid:'46,160,67' } },
+    romania: { label:'Ziua României', emoji:'🎉', sw:['#ce1126','#fcd116','#2a52c9'], decor:'ro', greet:'🎉 La mulți ani, România! 🎉',
+      main:{ bg:'#030616', s1:'#080e26', s2:'#0d1536', s3:'#131d46', b1:'#1f2f78', b2:'#2f48b0', ac:'#fcd116', ac2:'#ffe46b', grid:'252,209,22' } },
     paste:   { label:'Paște',    emoji:'🐣', sw:['#b98cff','#130e1d','#55407f'], decor:'easter', greet:'🐰 Paște Fericit! 🥚',
       main:{ bg:'#08060f', s1:'#130e1d', s2:'#1b1428', s3:'#241a35', b1:'#3a2a57', b2:'#55407f', ac:'#b98cff', ac2:'#d3b6ff', grid:'185,140,255' } },
     anulnou: { label:'Anul Nou', emoji:'🎆', sw:['#ffc933','#19140a','#7a6120'], decor:'confetti', greet:'🎆 La mulți ani! 🥂',
@@ -83,25 +87,31 @@
     size(); addEventListener('resize', size);
     var N = Math.max(26, Math.min(64, Math.round(W / 24)));
     if (k === 'easter') N = Math.round(N * .5);
+    if (k === 'winter') N = Math.round(N * 1.35);     // iarna: ninsoare mai deasă
+    if (k === 'ro') N = Math.round(N * .45);
+    var snowy = (k === 'snow' || k === 'winter');
+    var ROC = ['#2a52c9','#fcd116','#ce1126'];       // albastru, galben, roșu
+    var RB = ['#2a52c9','#fcd116','#ce1126','#fcd116','#ffffff'];
     var EG = ['🐰','🥚','🥚','🐰','🐣','🌷','🥚','🐇'], CF = ['#ffc933','#ffe08a','#ffffff','#ff9f1c','#ff4d6d','#4dd6f0'];
     var bursts = [], nextBurst = 600;
 
     function mk(init){
       var p = { x:Math.random()*W, y: init ? Math.random()*H : -30, ph:Math.random()*6.28 };
-      if (k === 'snow'){
-        p.flake = Math.random() < .55;
+      if (snowy){
+        p.flake = Math.random() < (k === 'winter' ? .82 : .55);
         p.r = p.flake ? 5 + Math.random()*7 : 1 + Math.random()*2.2;
         p.vy = .35 + (p.flake ? .25 : p.r*.25) + Math.random()*.3;
         p.a = .55 + Math.random()*.4; p.sw = .35 + Math.random()*.7;
         p.rot = Math.random()*6.28; p.vr = (Math.random()-.5)*.03;
       }
+      if (k === 'ro'){ p.s = 22 + Math.random()*14; p.vy = .45 + Math.random()*.7; p.rot = (Math.random()-.5)*.9; p.sw = .5 + Math.random()*.8; p.a = .95; }
       if (k === 'confetti'){ p.w = 4 + Math.random()*5; p.h = 7 + Math.random()*6; p.vy = .8 + Math.random()*1.3; p.rot = Math.random()*6.28; p.vr = (Math.random()-.5)*.14; p.c = CF[(Math.random()*CF.length)|0]; p.sw = .5 + Math.random(); p.a = .9; }
       if (k === 'easter'){ p.s = 22 + Math.random()*16; p.vy = .4 + Math.random()*.55; p.rot = (Math.random()-.5)*.7; p.e = EG[(Math.random()*EG.length)|0]; p.sw = .5 + Math.random()*.8; p.a = .95; }
       return p;
     }
     function drawFlake(x, y, r, rot){
       ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
+      ctx.strokeStyle = (k === 'winter') ? '#dff3ff' : '#fff'; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
       for (var i = 0; i < 6; i++){
         ctx.rotate(Math.PI / 3);
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -r);
@@ -112,7 +122,7 @@
       ctx.restore();
     }
     function spawnBurst(){
-      var cx = W*.12 + Math.random()*W*.76, cy = H*.12 + Math.random()*H*.4, col = CF[(Math.random()*CF.length)|0];
+      var cx = W*.12 + Math.random()*W*.76, cy = H*.12 + Math.random()*H*.4, col = (k === 'ro' ? RB : CF)[(Math.random()*(k === 'ro' ? RB : CF).length)|0];
       for (var i = 0; i < 34; i++){
         var ang = i / 34 * 6.2832 + Math.random()*.2, sp = 1.6 + Math.random()*2.2;
         bursts.push({ x:cx, y:cy, vx:Math.cos(ang)*sp, vy:Math.sin(ang)*sp, life:1, c:col });
@@ -126,6 +136,10 @@
       if (document.hidden) { last = now; return; }
       var dt = Math.min(2.5, (now - last) / 16.67); last = now;
       ctx.clearRect(0, 0, W, H);
+      if (k === 'ro'){                                  // fâșie tricoloră sus
+        ctx.globalAlpha = 1;
+        for (var si = 0; si < 3; si++){ ctx.fillStyle = ROC[si]; ctx.fillRect(W/3*si, 0, W/3 + 1, 4); }
+      }
 
       for (var i = 0; i < parts.length; i++){
         var p = parts[i];
@@ -133,15 +147,22 @@
         p.x += Math.sin(p.ph) * p.sw * dt;
         if (p.y > H + 30 || p.x < -40 || p.x > W + 40){ parts[i] = mk(false); continue; }
         ctx.globalAlpha = p.a;
-        if (k === 'snow'){
+        if (snowy){
           if (p.flake){ p.rot += p.vr * dt; drawFlake(p.x, p.y, p.r, p.rot); }
           else { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.2832); ctx.fill(); }
+        }
+        else if (k === 'ro'){                           // steguleț tricolor (desenat, fără emoji: se vede la fel pe Windows)
+          var fw = p.s, fh = p.s * 2 / 3;
+          ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.sin(p.ph) * p.rot);
+          for (var q = 0; q < 3; q++){ ctx.fillStyle = ROC[q]; ctx.fillRect(-fw/2 + fw/3*q, -fh/2, fw/3 + .6, fh); }
+          ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1; ctx.strokeRect(-fw/2, -fh/2, fw, fh);
+          ctx.restore();
         }
         else if (k === 'confetti'){ p.rot += p.vr * dt; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.scale(1, Math.abs(Math.cos(p.ph*2)) * .9 + .1); ctx.fillStyle = p.c; ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h); ctx.restore(); }
         else { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.sin(p.ph) * p.rot); ctx.font = p.s + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(p.e, 0, 0); ctx.restore(); }
       }
 
-      if (k === 'confetti'){
+      if (k === 'confetti' || k === 'ro'){
         nextBurst -= dt * 16.67;
         if (nextBurst <= 0){ spawnBurst(); nextBurst = 1300 + Math.random()*1500; }
         for (var j = bursts.length - 1; j >= 0; j--){
