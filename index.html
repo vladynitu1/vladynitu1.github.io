@@ -279,6 +279,22 @@
   .fise-del{ border-color:var(--bord2); background:transparent; color:var(--txtm); padding:6px 10px; font-size:12px; }
   .fise-del:hover{ border-color:#ff4d6d; color:#ff4d6d; }
   .admin-row{ display:flex; justify-content:center; align-items:center; gap:10px; flex-wrap:wrap; margin:-8px 0 24px; }
+
+  /* ===== Aspect nou (varianta C): siglă mică, card „Azi”, instrumente ca plăci mici ===== */
+  #main{ justify-content:flex-start; padding:26px 16px 60px; }
+  #main > *{ width:100%; max-width:520px; box-sizing:border-box; }
+  .logo{ justify-content:flex-start; margin:0 0 14px; }
+  .logo .e,.logo .m,.logo .x{ font-size:clamp(30px,8vw,38px); letter-spacing:-1px; }
+  .logo .dot{ font-size:14px; margin-left:6px; }
+  .tagline{ display:none; }
+  .actions{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .action-btn{ width:auto; padding:11px 4px; gap:5px; border-radius:11px; }
+  .action-btn::before{ display:none; }
+  .action-btn:hover{ transform:translateY(-2px); }
+  .action-icon{ font-size:22px; }
+  .action-title{ font-size:12.5px; text-align:center; line-height:1.15; }
+  .action-sub{ display:none; }
+  .admin-row{ justify-content:center; margin:22px 0 0; }
 </style>
 <script src="theme.js?v=5"></script>
 <script src="luni.js?v=1"></script>
@@ -302,12 +318,6 @@
     <span class="e">E</span><span class="m">M</span><span class="x">X</span><span class="dot" id="statusDot">●</span>
   </div>
   <div class="tagline">alege instrumentul</div>
-
-  <div class="admin-row" id="adminRow">
-    <button class="fise-btn" id="fiseBtn">📤 Fișe</button>
-    <button class="theme-btn" id="themeBtn">🎨 Temă</button>
-    <button class="admin-btn" id="adminBtn">Admin</button>
-  </div>
 
   <div class="actions" id="actions">
     <a href="fisalucru.html" class="action-btn">
@@ -340,6 +350,12 @@
       <span class="action-title">CS2</span>
       <span class="action-sub">secrete &amp; lineup-uri</span>
     </a>
+  </div>
+
+  <div class="admin-row" id="adminRow">
+    <button class="fise-btn" id="fiseBtn">📤 Fișe</button>
+    <button class="theme-btn" id="themeBtn">🎨 Temă</button>
+    <button class="admin-btn" id="adminBtn">Admin</button>
   </div>
 </div>
 
@@ -1097,6 +1113,7 @@
 </script>
 
 <script src="nume-auto.js?v=2" defer></script>
+<script src="azi.js?v=5" defer></script>
 <script src="status.js?v=8" defer></script>
 <script src="semnatura.js?v=2" defer></script>
 </body>
