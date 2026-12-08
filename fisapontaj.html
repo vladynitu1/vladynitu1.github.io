@@ -667,7 +667,12 @@ function splitBlocksStructured(rows){
 
   function isHeaderRow(items){
     const strs = items.map(i=>i.str);
-    return strs.includes('Data') && strs.filter(s=>/^\d{1,2}$/.test(s)).length >= 15;
+    const nrZile = strs.filter(s=>/^\d{1,2}$/.test(s)).length;
+    if(nrZile < 15) return false;
+    if(strs.includes('Data')) return true;
+    // Unele persoane nu au „Data” în antet, ci „CO inceput luna NN” în aceeași celulă:
+    // fără asta, persoana respectivă se lipea de blocul celei de dinainte (nume + trenuri amestecate).
+    return strs.some(s => /inceput/i.test(s)) && strs.some(s => /^luna$/i.test(s) || /inceput.*luna/i.test(s));
   }
   function isTimeRow(items){
     const timeLike = items.filter(i=>/^\d{1,2}:\d{2}$/.test(i.str) || /^\d::\d{2}$/.test(i.str)).length;
@@ -682,9 +687,12 @@ function splitBlocksStructured(rows){
   rows.forEach(row=>{
     if(isHeaderRow(row.items)){
       if(current) blocks.push(current);
-      const dayTokens = row.items.filter(i=>/^\d{1,2}$/.test(i.str))
+      let dayTokens = row.items.filter(i=>/^\d{1,2}$/.test(i.str))
         .map(i=>({ x: i.x, w: i.w, str: i.str, day: parseInt(i.str, 10) }))
         .filter(i=>i.day >= 1 && i.day <= 31);
+      // antetul „CO inceput luna 18” are un număr în plus în stânga zilei 1: îl scoatem din coloanele zilelor
+      { const i1 = dayTokens.findIndex((t,k)=>t.day===1 && dayTokens[k+1] && dayTokens[k+1].day===2);
+        if(i1 > 0) dayTokens = dayTokens.slice(i1); }
       current = { headerRow: row, dayTokens, codeRows: [], allRows: [] };
     } else if(current){
       current.allRows.push(row);
@@ -756,6 +764,12 @@ function splitBlocksStructured(rows){
     // (ex. PARASCHIV / DENISA): rândul acela e prenumele, nu continuarea numelui de familie.
     if(firstnameFrags.length === 0 && festiveRowIdx !== -1 && nameRows.length >= 2 && nameRows[nameRows.length-1].i === festiveRowIdx){
       firstnameFrags.push(...surnameFrags.splice(surnameFrags.length - nameRows[nameRows.length-1].n));
+    }
+
+    // Numele e pe rânduri de sub „Festive” (nimic înainte): primul rând e numele de familie, restul prenumele
+    // (ex. TUDOR / DUMITRU), altfel ieșeau lipite: „TUDORDUMITRU”.
+    if(surnameFrags.length === 0 && firstnameFrags.length > 0 && nameRows.length >= 2){
+      surnameFrags.push(...firstnameFrags.splice(0, nameRows[0].n));
     }
     const surname = surnameFrags.join('');
     const firstname = firstnameFrags.join('');

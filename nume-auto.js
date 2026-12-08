@@ -59,7 +59,9 @@
   var NON_NAME = new Set(['efect','Serv','Prenume','Nume','Data','ore','Total','crt','Nr','Sc','ASC','Reg','Reg.','Auto','Festive','Mecanic','Sef','tren','bilete','V','CO','L','ITS','SSM','SU','TL','CM','VPP','SMM']);
   function isHeaderRow(items){
     var strs = items.map(function(i){ return i.str; });
-    return strs.indexOf('Data') >= 0 && strs.filter(function(s){ return /^\d{1,2}$/.test(s); }).length >= 15;
+    if (strs.filter(function(s){ return /^\d{1,2}$/.test(s); }).length < 15) return false;
+    if (strs.indexOf('Data') >= 0) return true;
+    return strs.some(function(s){ return /inceput/i.test(s); }) && strs.some(function(s){ return /^luna$/i.test(s) || /inceput.*luna/i.test(s); });
   }
   function isNameFragment(t){
     if (!t || /\d/.test(t)) return false;
@@ -75,6 +77,8 @@
         var days = row.items.filter(function(i){ return /^\d{1,2}$/.test(i.str); })
           .map(function(i){ return { x: i.x, w: i.w, day: parseInt(i.str, 10) }; })
           .filter(function(i){ return i.day >= 1 && i.day <= 31; });
+        var i1 = -1; days.forEach(function(t, k){ if (i1 < 0 && t.day === 1 && days[k + 1] && days[k + 1].day === 2) i1 = k; });
+        if (i1 > 0) days = days.slice(i1);
         cur = { days: days, allRows: [] };
       } else if (cur) cur.allRows.push(row);
     });
@@ -100,6 +104,7 @@
       }
       // prenumele pe rândul „Festive”, fără nimic după el (ex. PARASCHIV / DENISA)
       if (!ff.length && fest !== -1 && nrows.length >= 2 && nrows[nrows.length - 1].i === fest) ff = sf.splice(sf.length - nrows[nrows.length - 1].n);
+      if (!sf.length && ff.length && nrows.length >= 2) sf = ff.splice(0, nrows[0].n);
       var s = sf.join(''), f = ff.join('');
       if (s || f) out.push({ n: (s + ' ' + f).trim(), s: s, f: f });
     });
