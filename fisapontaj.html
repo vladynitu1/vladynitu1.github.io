@@ -124,6 +124,7 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
   <div class="hdr-right">
     <button class="yr-badge" id="yrBadge" onclick="openYearModal()">📅 2026</button>
     <button class="btn btn-o" onclick="openEditor()">⚙ Turnus-uri</button>
+    <button class="btn btn-g" id="importTnBtn" style="display:none" onclick="openImportTn()">⬆ Import Turnusuri</button>
     <button class="btn btn-g" onclick="openPreia()">📥 Preia din fișă</button>
   </div>
 </div>
@@ -141,6 +142,24 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
   <div class="tn-field" style="margin-bottom:10px"><label>Nume (cum apare în fișă)</label><input class="fld" id="preiaNume" placeholder="Ex: NITU IONUT"></div>
   <button class="btn btn-g" style="margin-bottom:10px;width:100%;justify-content:center" onclick="preiaOre()">📥 Preia orele</button>
   <div id="preiaStatus" style="display:none;background:var(--surf);border:1px solid var(--bord);border-radius:7px;padding:10px;font-family:'Share Tech Mono',monospace;font-size:.73rem;max-height:260px;overflow-y:auto;white-space:pre-wrap"></div>
+</div></div>
+
+<div class="overlay" id="importTnOverlay"><div class="modal" style="max-width:640px">
+  <button class="mclose" onclick="closeImportTn()">✕</button>
+  <h2 style="color:var(--grn)">⬆ Import Turnusuri</h2>
+  <p style="font-size:.72rem;color:var(--txtm);margin-bottom:8px">Se importă în: <b id="impTarget"></b>. Încarcă schema turnusurilor (<b>PDF</b> sau poză/captură). Citirea din PDF e exactă; din imagine se face prin OCR și trebuie verificată.</p>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px">
+    <button class="btn btn-g btn-sm" onclick="document.getElementById('impSchema').click()">📎 Încarcă schema (PDF / imagine)</button>
+    <div class="tn-field" style="width:110px"><label>Primul cod turnus</label><input class="fld" id="impStart" type="number" min="1" value="1"></div>
+    <button class="btn btn-s btn-sm" onclick="document.getElementById('impFile').click()">📄 Fișier .json</button>
+    <input type="file" id="impSchema" accept=".pdf,image/*,application/pdf" style="display:none" onchange="impFromSchema(this)">
+    <input type="file" id="impFile" accept=".json,.txt,application/json" style="display:none" onchange="impFromFile(this)">
+  </div>
+  <div id="impStatus" style="font-family:'Share Tech Mono',monospace;font-size:.72rem;color:var(--yel);min-height:16px;margin-bottom:6px;white-space:pre-wrap"></div>
+<textarea class="fld" id="impText" rows="8" placeholder='{"TN":{"1":{"segmente":[{"prez":"12:30","iesire":"17:25"}],"trene":[{"nr":"16568","g":0,"pl":"Ploiesti Vest","op":"12:49","so":"Bucuresti Nord","os":"13:26"}]}}}' style="font-family:'Share Tech Mono',monospace;font-size:.72rem" oninput="impPreview()"></textarea>
+  <label style="display:flex;gap:6px;align-items:center;font-size:.75rem;margin:8px 0"><input type="checkbox" id="impOver" checked onchange="impPreview()"> Înlocuiește turnusurile care există deja cu același cod</label>
+  <div id="impPrev" style="background:var(--surf);border:1px solid var(--bord);border-radius:7px;padding:10px;font-family:'Share Tech Mono',monospace;font-size:.72rem;max-height:240px;overflow-y:auto;white-space:pre-wrap;margin-bottom:8px">–</div>
+  <div style="display:flex;gap:7px"><button class="btn btn-g" id="impGo" onclick="doImportTn()">✓ Importă</button><button class="btn btn-s" onclick="closeImportTn()">Închide</button></div>
 </div></div>
 
 <div class="infobox"><div class="roleBar" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"></div><div class="tags" id="tagList"></div></div>
@@ -1188,6 +1207,78 @@ async function preiaNume(name){
 }
 
 init();
+</script>
+<script>
+// ── IMPORT TURNUSURI (doar admin) ──
+let impParsed=null;
+(function(){const b=document.getElementById('importTnBtn');if(b&&IS_ADMIN)b.style.display='';})();
+function openImportTn(){if(!IS_ADMIN)return;document.getElementById('impTarget').textContent=RL()+(IS_ADMIN?' · '+LOC:'');document.getElementById('impText').value='';impPreview();document.getElementById('importTnOverlay').classList.add('open')}
+function closeImportTn(){document.getElementById('importTnOverlay').classList.remove('open')}
+function impFromFile(inp){const f=inp.files&&inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{document.getElementById('impText').value=String(r.result||'');impPreview()};r.readAsText(f,'utf-8');inp.value=''}
+
+function impFromSchema(inp){
+  const f=inp.files&&inp.files[0];inp.value='';if(!f||!IS_ADMIN)return;
+  const st=document.getElementById('impStatus');st.style.color='var(--yel)';
+  const go=()=>window.TNImport.fromFile(f,{start:Math.max(1,parseInt(document.getElementById('impStart').value)||1)},m=>{st.textContent=m}).then(r=>{
+    if(r.err){st.style.color='var(--red)';st.textContent='❌ '+r.err+(r.warn.length?'\n'+r.warn.join('\n'):'');return}
+    document.getElementById('impText').value=JSON.stringify({TN:r.TN},null,1);
+    st.style.color=r.warn.length?'var(--yel)':'var(--grn)';
+    st.textContent=(r.warn.length?'⚠ '+r.warn.join('\n⚠ ')+'\n':'')+'✅ Citit: '+Object.keys(r.TN).length+' turnusuri. Verifică previzualizarea de mai jos, apoi apasă Importă.';
+    impPreview();
+  }).catch(e=>{st.style.color='var(--red)';st.textContent='❌ '+e.message});
+  if(window.TNImport)go();else{st.textContent='Încarc modulul de import…';const sc=document.createElement('script');sc.src='import-turnusuri.js?v=1';sc.onload=go;sc.onerror=()=>{st.style.color='var(--red)';st.textContent='❌ Nu pot încărca import-turnusuri.js (pune-l lângă fisapontaj.html în repo)'};document.head.appendChild(sc)}
+}
+// completează orele lipsă din turnusul existent cu același cod și același nr. de tren; păstrează grafia stațiilor existente
+function impMerge(code,nw){
+  const old=TN[code],diffs=[];if(!old||!(old.trene||[]).length)return{t:nw,diffs};
+  const nz=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const used=new Set(),trn=nw.trene.map(t=>{
+    const i=old.trene.findIndex((o,j)=>!used.has(j)&&String(o.nr).trim()===t.nr&&(+o.g||0)===t.g);
+    if(i<0)return t;used.add(i);const o=old.trene[i],r={...t};
+    ['pl','so'].forEach(f=>{if(!r[f]&&o[f]){r[f]=o[f];diffs.push(t.nr+': '+f+' completat din existent')}else if(r[f]&&o[f]&&nz(r[f])===nz(o[f]))r[f]=o[f];else if(r[f]&&o[f])diffs.push(t.nr+': '+f+' diferă (existent „'+o[f]+'”, schemă „'+r[f]+'”)')});
+    ['op','os'].forEach(f=>{const ov=normTm(o[f]);if(!r[f]&&ov){r[f]=ov;diffs.push(t.nr+': '+(f==='op'?'plecarea':'sosirea')+' '+ov+' completată din existent (nu apare pe schemă)')}else if(r[f]&&ov&&r[f]!==ov)diffs.push(t.nr+': '+(f==='op'?'plecare':'sosire')+' diferă (existent '+ov+', schemă '+r[f]+')')});
+    return r});
+  return{t:{...nw,trene:trn,note:buildNote(trn)},diffs};
+}
+function impNormalize(raw){
+  const out={},err=[];
+  let src=raw&&raw.TN&&typeof raw.TN==='object'?raw.TN:raw;
+  if(!src||typeof src!=='object'||Array.isArray(src)){return{out,err:['Format necunoscut: aștept {"TN":{"1":{...}}}']}}
+  Object.keys(src).forEach(k=>{
+    const code=normCode(k),t=src[k];
+    if(!code){err.push('Cod invalid: '+k);return}
+    const segs=((t&&t.segmente)||[]).map(x=>({prez:normTm(x.prez),iesire:normTm(x.iesire)})).filter(x=>p2m(x.prez)>=0&&p2m(x.iesire)>=0);
+    if(!segs.length){err.push(lbl(code)+': nu are segmente valide (prez/iesire HH:MM)');return}
+    const trn=((t&&t.trene)||[]).map(x=>({nr:String(x.nr||'').trim(),g:Math.min(Math.max(+x.g||0,0),segs.length-1),pl:String(x.pl||'').trim(),op:normTm(x.op),so:String(x.so||'').trim(),os:normTm(x.os)})).filter(x=>x.nr);
+    out[code]={segmente:segs,trene:trn,note:buildNote(trn)};
+  });
+  return{out,err};
+}
+function impPreview(){
+  const box=document.getElementById('impPrev'),txt=document.getElementById('impText').value.trim();impParsed=null;
+  if(!txt){box.style.color='';box.textContent='–';return}
+  let raw;try{raw=JSON.parse(txt)}catch(e){box.style.color='var(--red)';box.textContent='❌ JSON invalid: '+e.message;return}
+  const r=impNormalize(raw),keys=Object.keys(r.out);impParsed=r.out;
+  const over=document.getElementById('impOver').checked;
+  let m=keys.map(k=>{
+    const t=r.out[k],ex=!!TN[k];let c='';try{c=calcTxt(calcTurnusAuto(t.segmente))}catch(e){}
+    const mg=impMerge(k,t),miss=mg.t.trene.filter(x=>!x.op||!x.os).length;
+    return (ex?(over?'♻ ':'⏭ '):'＋ ')+lbl(k)+' — '+t.segmente.map(s=>s.prez+'–'+s.iesire).join(' | ')+'\n    '+(t.note||'fără trenuri')+(miss?'\n    ⚠ '+miss+' trenuri cu oră lipsă':'')+mg.diffs.map(d=>'\n    ℹ '+d).join('')+(c?'\n    '+c:'');
+  }).join('\n');
+  if(r.err.length)m+='\n\n❌ '+r.err.join('\n❌ ');
+  box.style.color=keys.length?'':'var(--red)';
+  box.textContent=(keys.length?keys.length+' turnusuri găsite  (＋ nou, ♻ înlocuit, ⏭ sărit)\n\n':'')+m;
+}
+function doImportTn(){
+  if(!IS_ADMIN)return;
+  impPreview();
+  if(!impParsed||!Object.keys(impParsed).length)return;
+  const over=document.getElementById('impOver').checked;let n=0,sk=0;
+  Object.keys(impParsed).forEach(k=>{if(TN[k]&&!over){sk++;return}TN[k]=impMerge(k,impParsed[k]).t;n++});
+  save();try{renderTags();renderTabs();renderTable();renderEditorList()}catch(e){}
+  const box=document.getElementById('impPrev');box.style.color='var(--grn)';
+  box.textContent='✅ Importate: '+n+(sk?'  ·  sărite (existau): '+sk:'')+'\nSe publică automat pentru toți.';
+}
 </script>
 <script src="sticky.js?v=1" defer></script>
 <script src="nume-auto.js?v=2" defer></script>
