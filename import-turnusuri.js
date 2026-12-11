@@ -97,29 +97,82 @@
           const cx = r.x - w / 2 + ((m.index + m[0].length / 2) / s.length) * w;
           out.push({ k: 'time', t: hhmm(m[0]), x: cx, y: r.y, w: Math.max(8, (m[0].length / s.length) * w), h });
         });
-      } else if (/^\d{5,6}$/.test(s)) out.push({ k: 'train', t: s, x: r.x, y: r.y, w, h });
+      } else if (/^\d{5,6}\*{0,2}$/.test(s)) out.push({ k: 'train', t: s.replace(/\*/g, ''), x: r.x, y: r.y, w, h });
+      else if (/^R\*?$/.test(s) && r.isLab !== false) out.push({ k: 'train', t: 'R', x: r.x, y: r.y, w, h, lone: true });
       else out.push({ k: 'word', t: s, n: noDia(s), x: r.x, y: r.y, w, h });
     });
     return out;
   }
 
-  function findStations(words, yFrom, yTo) {
-    const st = [], inRange = w => w.y > yFrom && w.y < yTo;
-    const W = words.filter(inRange);
-    const triaj = W.find(w => /triaj/.test(w.n));
-    const add = (name, w) => { if (w && !st.find(s => s.name === name)) st.push({ name, y: w.y }); };
-    if (triaj) add('Brasov Triaj', triaj);
-    W.forEach(w => {
-      if (/ploie/.test(w.n)) add('Ploiesti Vest', w);
-      else if (/grivi/.test(w.n)) add('Grivita', w);
-      else if (/banea/.test(w.n)) add('Baneasa', w);
-      else if (/bucure/.test(w.n)) add('Bucuresti Nord', w);
+  const sq = s => noDia(s).replace(/[^a-z0-9]/g, '');
+
+  /* lipește fragmentele de text (litere/silabe separate, cuvinte desparțite) de pe același rând */
+  function mergeFragments(raw) {
+    const items = raw.map(r => {
+      const h = r.h || 10, s = String(r.t || ''), w = r.w || s.length * h * 0.55;
+      return { s: s.trim(), x: r.x, y: r.y, h: h, l: r.x - w / 2, r: r.x + w / 2 };
+    }).filter(r => r.s);
+    const isNum = s => /^[\d:.]{1,4}$/.test(s);
+    const isAlpha = s => !/\d{1,2}[:.]\d{2}/.test(s) && !/^\d{5,6}\*{0,2}$/.test(s) && !isNum(s) && !/^R\*?$/.test(s);
+    const lines = [];
+    items.sort((a, b) => a.y - b.y).forEach(it => {
+      const ln = lines.find(l => Math.abs(l.y - it.y) <= 0.45 * Math.max(l.h, it.h));
+      if (ln) { ln.its.push(it); ln.y = (ln.y * (ln.its.length - 1) + it.y) / ln.its.length; ln.h = Math.max(ln.h, it.h); } else lines.push({ y: it.y, h: it.h, its: [it] });
     });
-    const bra = W.filter(w => /bra[sș5]ov|brasov/.test(w.n) && !/triaj/.test(w.n));
-    bra.sort((a, b) => a.y - b.y);
-    const noTriaj = bra.filter(w => !triaj || Math.abs(w.y - triaj.y) > 6 || w === bra[0]);
-    if (noTriaj.length) add('Brasov', noTriaj[0]);
+    const out = [];
+    lines.forEach(ln => {
+      ln.its.sort((a, b) => a.l - b.l);
+      let cur = null;
+      const flush = () => { if (cur) out.push({ t: cur.s, x: (cur.l + cur.r) / 2, y: cur.y, w: cur.r - cur.l, h: cur.h }); cur = null; };
+      ln.its.forEach(it => {
+        if (!cur) { cur = { ...it }; return; }
+        const gap = it.l - cur.r, h = Math.max(cur.h, it.h);
+        if (isNum(cur.s) && isNum(it.s) && cur.s.length + it.s.length <= 5 && gap < 0.3 * h && gap > -0.5 * h) { cur.s += it.s; cur.r = Math.max(cur.r, it.r); }
+        else if (isAlpha(cur.s) && isAlpha(it.s) && gap < 0.9 * h && gap > -0.5 * h) { cur.s += (gap > 0.28 * h ? ' ' : '') + it.s; cur.r = Math.max(cur.r, it.r); cur.h = h; }
+        else { flush(); cur = { ...it }; }
+      });
+      flush();
+    });
+    return out;
+  }
+
+  /* fonturi fără tabel Unicode: codurile glifelor ies deplasate cu 29 (ex. „%UD܈RY” = „Brașov”) */
+  function unshift29(t) {
+    return Array.from(String(t)).map(ch => { const c = ch.charCodeAt(0); return c === 1800 ? 'ș' : c === 1799 ? 'Ș' : (c >= 3 && c <= 0x61) ? String.fromCharCode(c + 29) : ch; }).join('');
+  }
+  function classifyStation(t) {
+    const q = sq(t);
+    if (/tria[jl]/.test(q)) return 'Brasov Triaj';
+    if (/bucur|ucures|bucu/.test(q)) return 'Bucuresti Nord';
+    if (/b.?neas|aneasa/.test(q)) return 'Baneasa';
+    if (/ploi|p1oi|oiest/.test(q)) return 'Ploiesti Vest';
+    if (/griv/.test(q)) return 'Grivita';
+    if (/^bra.{0,2}ov/.test(q) || /^bras/.test(q)) return 'Brasov';
+    return '';
+  }
+
+  /* stațiile se caută DOAR în coloana din stânga (x < edge), ca să nu le încurce titlul */
+  function findStations(words, yFrom, yTo, edge, rs) {
+    const cand = words.filter(w => w.y > yFrom && w.y < yTo && w.x + w.w / 2 <= edge + 4)
+      .map(w => ({ name: classifyStation(w.t), y: w.y })).filter(c => c.name).sort((a, b) => a.y - b.y);
+    const st = [], add = c => { if (!st.find(s => s.name === c.name)) st.push({ name: c.name, y: c.y }); };
+    cand.filter(c => c.name !== 'Brasov').forEach(add);
+    const tr = st.find(s => s.name === 'Brasov Triaj');
+    const b = cand.find(c => c.name === 'Brasov' && !(tr && Math.abs(c.y - tr.y) < 0.8 * rs));
+    if (b) add(b);
     return st.sort((a, b) => a.y - b.y);
+  }
+
+  /* marginea dreaptă a coloanei „Stațiile/nr.ech” */
+  function leftEdge(img, toks, yP, rs) {
+    const W = img.width;
+    const y0 = Math.max(0, Math.round(yP - 8 * rs)), y1 = Math.max(y0 + 2, Math.round(yP - rs));
+    const b = verticalBorders(img, y0, Math.min(img.height - 1, y1));
+    const lo = b.filter(x => x < 0.03 * W), hi = b.find(x => x >= 0.03 * W && x <= 0.3 * W);
+    if (hi !== undefined) return { x0: lo.length ? lo[lo.length - 1] + 3 : 0, x1: hi };
+    const tms = toks.filter(t => t.k === 'time' && t.y > yP - 20 * rs && t.y < yP + 6 * rs);
+    const m = tms.length ? Math.min(...tms.map(t => t.x - t.w / 2)) - 2 : 0.1 * W;
+    return { x0: 0, x1: m };
   }
 
   const nearestStation = (st, y, off) => st.reduce((b, s) => Math.abs(s.y - (y - (off || 0))) < Math.abs(b.y - (y - (off || 0))) ? s : b, st[0]);
@@ -128,14 +181,30 @@
   function parse(rawTokens, img, opt) {
     opt = opt || {};
     const warn = [], dbg = [];
-    const toks = normTokens(rawTokens), W = img.width, H = img.height;
+    const toks = normTokens(mergeFragments(rawTokens)), W = img.width, H = img.height;
     const words = toks.filter(t => t.k === 'word');
-    const wP = words.find(w => /prezent/.test(w.n)), wR = words.find(w => /remiz/.test(w.n));
-    if (!wP || !wR) return { err: 'Nu găsesc rândurile „Prezentare” și „Remizare” în document.', warn };
-    const yP = wP.y, yR = wR.y, rs = (yR - yP) / 4, tol = rs * 0.48;
-    const firstSt = Math.min(...words.filter(w => /brasov|bra.ov|ploie|grivi|banea|bucure|triaj/.test(w.n)).map(w => w.y).concat([yP]));
-    const stations = findStations(words, firstSt - 3 * rs, yP - 0.5 * rs);
-    if (stations.length < 3) return { err: 'Nu recunosc stațiile din coloana din stânga (am găsit ' + stations.length + ').', warn };
+    const wP0 = words.find(w => /pre.?enta|rezentar/.test(w.n)), wR0 = words.find(w => /remi.?are|emizar/.test(w.n));
+    let yP, yR;
+    if (wP0 && wR0) { yP = wP0.y; yR = wR0.y; }
+    else {
+      // OCR-ul a ratat un rând: deduc poziția din celelalte etichete (Prezentare 0, Ieșire 1, Schimb 2, Intrare 3, Remizare 4, SCML 6, TCEL 7)
+      const defs = [[0, /pre.?enta|rezentar/], [1, /ie.?ire/], [2, /schim/], [3, /intrar/], [4, /remi.?are|emizar/], [6, /scml/], [7, /tcel/]];
+      const an = []; defs.forEach(d => { const w = words.find(x => x.x < 0.22 * W && d[1].test(sq(x.t))); if (w) an.push([d[0], w.y]); });
+      if (!an.length) return { skip: true, err: 'Nu e o schemă de turnus (nu văd „Prezentare” / „Remizare”).', warn };
+      if (an.length < 2) return { err: 'Citesc prea puțin din etichetele rândurilor (Prezentare/Remizare/Schimb…) — textul nu e citit complet.', warn };
+      const sl = []; for (let i = 0; i < an.length; i++) for (let j = i + 1; j < an.length; j++) sl.push((an[j][1] - an[i][1]) / (an[j][0] - an[i][0]));
+      sl.sort((a, b) => a - b); const r0 = sl[Math.floor(sl.length / 2)];
+      const o = an.map(q => q[1] - q[0] * r0).sort((a, b) => a - b), y0 = o[Math.floor(o.length / 2)];
+      yP = y0; yR = y0 + 4 * r0; warn.push('Rândurile Prezentare/Remizare le-am dedus din ' + an.length + ' etichete de rând citite.');
+    }
+    const rs = (yR - yP) / 4, tol = rs * 0.48;
+    if (!(rs > 2)) return { err: 'Rândurile „Prezentare” și „Remizare” sunt într-o ordine/poziție neașteptată.', warn };
+    words.forEach(w => { if (!classifyStation(w.t)) { const d = unshift29(w.t); if (classifyStation(d)) { w.t = d; w.n = noDia(d); } } });
+    const edge = leftEdge(img, toks, yP, rs);
+    const stations = findStations(words, yP - 40 * rs, yP - 0.3 * rs, edge.x1, rs);
+    if (stations.length < 3) return { err: 'Nu recunosc stațiile din coloana din stânga (am găsit ' + stations.length + ').', warn,
+      needOcr: !opt.noOcr, ocr: { x0: edge.x0, x1: edge.x1, y0: yP - 26 * rs, y1: yP - 0.2 * rs },
+      seen: words.filter(w => w.x + w.w / 2 <= edge.x1 + 4 && w.y < yP).map(w => w.t).slice(0, 25) };
     const yTop = stations[0].y - 0.3 * rs, yBot = yP - 0.7 * rs;
 
     const times = toks.filter(t => t.k === 'time');
@@ -148,14 +217,17 @@
     // triunghiuri → dormitor între segmente
     const tris = findTriangles(img, Math.max(30, Math.round(rs * rs * 0.2)));
     const D = 0.045 * W, gaps = new Array(Math.max(0, nSeg - 1)).fill(false);
-    tris.forEach(tr => {
-      let best = -1, bd = 1e9;
+    // fiecare triunghi leagă un singur spațiu între segmente și fiecare spațiu primește cel mult un triunghi (potrivire cea mai apropiată întâi)
+    const pairs = [];
+    tris.forEach((tr, ti) => {
       for (let i = 0; i < nSeg - 1; i++) {
         const a = segs[i].rx, b = segs[i + 1].px, lo = Math.min(a, b), hi = Math.max(a, b);
-        const d = tr.x < lo ? lo - tr.x : tr.x > hi ? tr.x - hi : 0; if (d < bd) { bd = d; best = i; }
+        const d = tr.x < lo ? lo - tr.x : tr.x > hi ? tr.x - hi : 0; if (d < D) pairs.push({ ti, i, d });
       }
-      if (best >= 0 && bd < D) gaps[best] = true;
     });
+    const usedT = new Set();
+    pairs.sort((p, q) => p.d - q.d).forEach(p => { if (usedT.has(p.ti) || gaps[p.i]) return; usedT.add(p.ti); gaps[p.i] = true; });
+    if (usedT.size < tris.length) warn.push('Am găsit ' + tris.length + ' triunghiuri dar doar ' + usedT.size + ' au putut fi legate de segmente — verifică grupările');
     dbg.push('triunghiuri: ' + tris.length + ', dormitoare între segmente: ' + gaps.map((g, i) => g ? (i + 1) + '→' + (i + 2) : '').filter(Boolean).join(', '));
     const groups = []; let cur = null;
     segs.forEach((s, i) => { if (!cur || !gaps[i - 1]) { cur = []; groups.push(cur); } cur.push(i); });
@@ -172,7 +244,7 @@
     const gTimes = times.filter(t => t.y > yTop - rs && t.y < yBot);
     const gTrains = toks.filter(t => t.k === 'train' && t.y > yTop && t.y < yBot).sort((a, b) => a.x - b.x);
     const okTimes = gTimes.filter(t => {
-      const n = nearLine(img, t, Math.max(4, rs * 0.3), mask);
+      const n = nearLine(img, t, Math.max(8, rs * 0.9), mask);
       if (n < 3) { dbg.push('ignor ora ' + t.t + ' (nu e lipită de nicio linie)'); return false; } return true;
     });
 
@@ -268,18 +340,44 @@
   async function fromImage(file, onStatus) {
     const url = URL.createObjectURL(file), im = new Image();
     await new Promise((ok, no) => { im.onload = ok; im.onerror = () => no(new Error('Imagine invalidă')); im.src = url; });
-    const sc = Math.max(1, 2400 / im.naturalWidth), cv = document.createElement('canvas');
+    const sc = Math.min(4, Math.max(1, 3200 / im.naturalWidth)), cv = document.createElement('canvas');
     cv.width = Math.round(im.naturalWidth * sc); cv.height = Math.round(im.naturalHeight * sc);
-    const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(im, 0, 0, cv.width, cv.height);
-    if (!window.Tesseract) { onStatus('Încarc cititorul de text (OCR)…'); await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'); }
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(im, 0, 0, cv.width, cv.height);
+    await loadTess(onStatus);
     onStatus('Recunosc textul din imagine (poate dura ~1 minut)…');
     const w = await window.Tesseract.createWorker('eng', 1, { logger: m => { if (m.status === 'recognizing text') onStatus('Recunosc textul… ' + Math.round(m.progress * 100) + '%'); } });
     await w.setParameters({ tessedit_pageseg_mode: '12', preserve_interword_spaces: '1' });
     const r = await w.recognize(cv, {}, { blocks: true }); await w.terminate();
-    const raw = []; const words = (r.data.words) || [];
+    const raw = []; const words = flatWords(r.data);
     words.forEach(wd => { const b = wd.bbox; raw.push({ t: wd.text, x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, w: b.x1 - b.x0, h: b.y1 - b.y0 }); });
     URL.revokeObjectURL(url);
     return [{ raw, img: ctx.getImageData(0, 0, cv.width, cv.height), ocr: true }];
+  }
+
+  async function loadTess(onStatus) {
+    if (!window.Tesseract) { onStatus('Încarc cititorul de text (OCR)…'); await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'); }
+  }
+  function flatWords(d) {
+    if (d.words && d.words.length) return d.words;
+    const out = [];
+    (d.blocks || []).forEach(b => (b.paragraphs || []).forEach(p => (p.lines || []).forEach(l => (l.words || []).forEach(w => out.push(w)))));
+    return out;
+  }
+  /* OCR doar pe coloana stațiilor (când textul din PDF nu se poate citi) */
+  async function ocrStations(img, o, onStatus) {
+    await loadTess(onStatus);
+    const full = document.createElement('canvas'); full.width = img.width; full.height = img.height; full.getContext('2d').putImageData(img, 0, 0);
+    const x0 = Math.max(0, Math.round(o.x0)), x1 = Math.round(o.x1) - 3, y0 = Math.max(0, Math.round(o.y0)), y1 = Math.min(img.height, Math.round(o.y1));
+    const cw = x1 - x0, ch = y1 - y0; if (cw < 10 || ch < 10) return [];
+    const sc = Math.min(6, Math.max(2, 1000 / cw)), c2 = document.createElement('canvas');
+    c2.width = Math.round(cw * sc); c2.height = Math.round(ch * sc);
+    const g = c2.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c2.width, c2.height); g.imageSmoothingQuality = 'high';
+    g.drawImage(full, x0, y0, cw, ch, 0, 0, c2.width, c2.height);
+    onStatus('Citesc numele stațiilor din imagine…');
+    const w = await window.Tesseract.createWorker('eng', 1, {});
+    await w.setParameters({ tessedit_pageseg_mode: '11', preserve_interword_spaces: '1' });
+    const r = await w.recognize(c2, {}, { blocks: true }); await w.terminate();
+    return flatWords(r.data).map(wd => { const b = wd.bbox; return { t: wd.text, x: x0 + (b.x0 + b.x1) / 2 / sc, y: y0 + (b.y0 + b.y1) / 2 / sc, w: (b.x1 - b.x0) / sc, h: (b.y1 - b.y0) / sc }; });
   }
 
   async function fromFile(file, opt, onStatus) {
@@ -287,13 +385,25 @@
     const isPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name);
     const pages = isPdf ? await fromPdf(file, onStatus) : await fromImage(file, onStatus);
     const all = { TN: {}, warn: [], dbg: [] }; let next = opt && opt.start || 1, used = 0;
-    pages.forEach((pg, i) => {
-      if (!pg.raw.some(r => /prezent/i.test(noDia(r.t)))) { all.dbg.push('Pagina ' + (i + 1) + ': nu e o schemă de turnus, o sar'); return; }
-      const r = parse(pg.raw, pg.img, { start: next });
-      if (r.err) { all.warn.push('Pagina ' + (i + 1) + ': ' + r.err); return; }
+    for (let i = 0; i < pages.length; i++) {
+      const pg = pages[i];
+      let r = parse(pg.raw, pg.img, { start: next });
+      if (r.needOcr) {
+        try {
+          const extra = await ocrStations(pg.img, r.ocr, onStatus);
+          r = parse(pg.raw.concat(extra), pg.img, { start: next, noOcr: true });
+          if (r.err && !r.skip) r.warn = (r.warn || []).concat('Text citit în coloana stațiilor: ' + (extra.map(e => e.t).join(' ') || '(nimic)'));
+        } catch (e) { r.warn = (r.warn || []).concat('OCR stații eșuat: ' + e.message); }
+      }
+      if (r.skip) { all.dbg.push('Pagina ' + (i + 1) + ': nu e o schemă de turnus, o sar'); continue; }
+      if (r.err) { all.warn.push('Pagina ' + (i + 1) + ': ' + r.err, ...(r.warn || []), ...(r.seen && r.seen.length ? ['Text găsit în stânga: ' + r.seen.join(' | ')] : [])); continue; }
       Object.assign(all.TN, r.TN); all.warn.push(...r.warn); all.dbg.push(...r.dbg); next += Object.keys(r.TN).length; used++;
-    });
-    if (!used) all.err = 'Nu am găsit nicio schemă de turnus în fișier.';
+    }
+    if (!used) {
+      const hadPageErr = all.warn.some(w => /^Pagina \d+:/.test(w));
+      if (!hadPageErr) { all.err = 'Nu am găsit nicio schemă de turnus în fișier (nu am putut citi „Prezentare” / „Remizare”).' + (pages[0] && pages[0].ocr ? ' Imaginea e prea mică/neclară pentru OCR — încarcă PDF-ul original sau o poză mai mare.' : ''); }
+      else { all.err = all.warn.shift(); }
+    }
     if (pages.some(p => p.ocr)) all.warn.unshift('Imaginea a fost citită prin OCR — verifică orele! Pentru rezultat exact folosește PDF-ul original.');
     return all;
   }

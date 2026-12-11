@@ -1223,10 +1223,10 @@ function impFromSchema(inp){
     if(r.err){st.style.color='var(--red)';st.textContent='❌ '+r.err+(r.warn.length?'\n'+r.warn.join('\n'):'');return}
     document.getElementById('impText').value=JSON.stringify({TN:r.TN},null,1);
     st.style.color=r.warn.length?'var(--yel)':'var(--grn)';
-    st.textContent=(r.warn.length?'⚠ '+r.warn.join('\n⚠ ')+'\n':'')+'✅ Citit: '+Object.keys(r.TN).length+' turnusuri. Verifică previzualizarea de mai jos, apoi apasă Importă.';
+    st.textContent=(r.warn.length?'⚠ '+r.warn.join('\n⚠ ')+'\n':'')+'✅ Citit: '+Object.keys(r.TN).length+' turnusuri. Verifică previzualizarea de mai jos, apoi apasă Importă.'+'\n\n— detalii citire —\n'+(r.dbg||[]).join('\n');
     impPreview();
   }).catch(e=>{st.style.color='var(--red)';st.textContent='❌ '+e.message});
-  if(window.TNImport)go();else{st.textContent='Încarc modulul de import…';const sc=document.createElement('script');sc.src='import-turnusuri.js?v=1';sc.onload=go;sc.onerror=()=>{st.style.color='var(--red)';st.textContent='❌ Nu pot încărca import-turnusuri.js (pune-l lângă fisapontaj.html în repo)'};document.head.appendChild(sc)}
+  if(window.TNImport)go();else{st.textContent='Încarc modulul de import…';const sc=document.createElement('script');sc.src='import-turnusuri.js?v=3';sc.onload=go;sc.onerror=()=>{st.style.color='var(--red)';st.textContent='❌ Nu pot încărca import-turnusuri.js (pune-l lângă fisapontaj.html în repo)'};document.head.appendChild(sc)}
 }
 // completează orele lipsă din turnusul existent cu același cod și același nr. de tren; păstrează grafia stațiilor existente
 function impMerge(code,nw){
