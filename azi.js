@@ -343,7 +343,32 @@ function dayRangeLabelA(block, day, code, oi, A){
 }
 
   /* ---- turnuri (Prezentare / Remizare), ca în Fișa de lucru ---- */
-  var _turnusSetsCache = {};
+  var _turnusSetsCache = {}, TRAIN_TIMES = {}, LOCNAMES = [];
+  function nrmL(s){ return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+  function addLocName(l){ l = String(l || '').trim(); if (l && LOCNAMES.indexOf(l) < 0) LOCNAMES.push(l); }
+
+  function fileLoc(filename){
+    var n = nrmL(filename), best = null;
+    LOCNAMES.forEach(function(l){ if (nrmL(l) && n.indexOf(nrmL(l)) >= 0 && (!best || l.length > best.length)) best = l; });
+    return best;
+  }
+  function annScore(A){ var c = 0; if (A && A.ann) Object.keys(A.ann).forEach(function(d){ c += Object.keys(A.ann[d] || {}).length; }); return c; }
+  /* Fișa are punctul în nume („… cluj.pdf”) -> doar setul acelui punct. Fără punct în nume (ex. „Decembrie”, comună
+     București + Brașov) -> încearcă toate seturile rolului și îl ia pe cel care se potrivește cel mai bine persoanei. */
+  function pickAnn(rk, sets, filename, block){
+    var loc = fileLoc(filename), keys;
+    if (loc) keys = [nrmL(loc) === 'bucuresti' ? rk : rk + '|' + loc];
+    else keys = Object.keys(sets).filter(function(k){ return k === rk || k.indexOf(rk + '|') === 0; }).sort(function(a, b){ return a === rk ? -1 : b === rk ? 1 : a < b ? -1 : 1; });
+    var best = null, bs = -1;
+    keys.forEach(function(k){
+      if (!sets[k] || !Object.keys(sets[k]).length) return;
+      var A = buildAnnotation(block, sets[k]), sc = annScore(A);
+      if (sc > bs) { best = A; bs = sc; }
+    });
+    return best;
+  }
+  function addTimes(set){ Object.keys(set || {}).forEach(function(k){ ((set[k] || {}).trene || []).forEach(function(t){ var n = String(t.nr || '').trim(); if (n && (t.pl || t.op || t.so || t.os)) TRAIN_TIMES[n] = t; }); }); }
+  function trTimes(code){ var c = String(code || '').replace(/\s*\*+\s*$/, '').trim(); return TRAIN_TIMES[c] || TRAIN_TIMES[c.split('/')[0]] || null; }
   async function ghFetchOwnPontaj(){
     var token = getToken(); if (!token) return null;
     try {
@@ -357,12 +382,13 @@ function dayRangeLabelA(block, day, code, oi, A){
     if (_turnusSetsCache[year]) return _turnusSetsCache[year];
     var out = { mecanici:{}, sefi:{}, vanzatori:{} };
     var sh = await getJson(DATA_DIR + '/turnusuri-partajate.json');
-    if (sh) { var S = sh.TNS || { mecanici: sh.TN || {} }; Object.keys(out).forEach(function(r){ out[r] = S[r] || {}; }); }
+    if (sh) { var S = sh.TNS || { mecanici: sh.TN || {} }; Object.keys(S).forEach(function(r){ out[r] = S[r] || {}; addTimes(out[r]); var i = r.indexOf('|'); if (i > 0) addLocName(r.slice(i + 1)); }); (sh.LOCS || []).forEach(addLocName); }
     var own = await ghFetchOwnPontaj();
     var y = own && own['cfr_' + year];
     if (y) {
       var X = y.TNX || {}, O = { mecanici: y.TN || {}, sefi: X.sefi || {}, vanzatori: X.vanzatori || {} };
-      Object.keys(out).forEach(function(r){ if (Object.keys(O[r]).length) out[r] = O[r]; });
+      Object.keys(y.TNL || {}).forEach(function(k){ O[k] = y.TNL[k]; var i = k.indexOf('|'); if (i > 0) addLocName(k.slice(i + 1)); });
+      Object.keys(O).forEach(function(r){ if (Object.keys(O[r] || {}).length) { out[r] = O[r]; addTimes(O[r]); } });
     }
     return (_turnusSetsCache[year] = out);
   }
@@ -421,11 +447,20 @@ function dayRangeLabelA(block, day, code, oi, A){
   var DN = ['duminică','luni','marți','miercuri','joi','vineri','sâmbătă'];
   var MS = ['ian','feb','mar','apr','mai','iun','iul','aug','sep','oct','noi','dec'];
 
-  /* ---- calculul pentru o zi (offset 0/1/2) ---- */
+  function labelOf(dt, now){ return DN[dt.getDay()] + ', ' + dt.getDate() + ' ' + MS[dt.getMonth()] + (dt.getFullYear() !== (now || new Date()).getFullYear() ? ' ' + dt.getFullYear() : ''); }
+  /* nr. de zile de la azi până la data aleasă din calendar („AAAA-LL-ZZ”) */
+  function offsetOfDate(v){
+    var p = String(v || '').split('-'); if (p.length !== 3) return null;
+    var n = new Date();
+    var a = Date.UTC(+p[0], +p[1] - 1, +p[2]), b = Date.UTC(n.getFullYear(), n.getMonth(), n.getDate());
+    return isNaN(a) ? null : Math.round((a - b) / 86400000);
+  }
+  function isoOf(off){ var n = new Date(), d = new Date(n.getFullYear(), n.getMonth(), n.getDate() + off); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  /* ---- calculul pentru o zi (offset 0/1/2 sau față de azi pentru o dată aleasă) ---- */
   async function compute(offset, nowDate){
     var now = nowDate || new Date();
     var dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-    var res = { offset:offset, dt:dt, day:dt.getDate(), dateLabel:DN[dt.getDay()] + ', ' + dt.getDate() + ' ' + MS[dt.getMonth()] };
+    var res = { offset:offset, dt:dt, day:dt.getDate(), dateLabel:labelOf(dt, now) };
     var name = memberName();
     if (!name) { res.state = 'nomember'; return res; }
     res.name = name;
@@ -439,7 +474,8 @@ function dayRangeLabelA(block, day, code, oi, A){
     var m = p.hits[0]; res.person = m.block.name; res.role = m.block.role;
     m.ann = null;
     var rk = roleKey(m.block.role);
-    if (rk) { var sets = await loadTurnusSets(EMXLuni.info(m.doc).y); if (sets[rk] && Object.keys(sets[rk]).length) m.ann = buildAnnotation(m.block, sets[rk]); }
+    var sets = await loadTurnusSets(EMXLuni.info(m.doc).y);
+    if (rk) { var A0 = pickAnn(rk, sets, m.doc.filename || '', m.block); if (A0) m.ann = A0; }
     var entries = trainEntriesForDay(m.block, res.day, m.ann);
     entries = entries.filter(function(e){ return !(e.code.length > 14 && /\s/.test(e.code)); });   // ignoră texte lungi din subsolul PDF-ului (ex. „PROGRAM LUCRU ... NORMA 160”)
     if (!entries.length) { res.state = 'free'; return res; }
@@ -447,7 +483,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     res.trains = entries.map(function(e){
       var label = dayRangeLabelA(m.block, res.day, e.code, e.oi, m.ann);
       var a = m.ann && m.ann.ann && m.ann.ann[res.day] && m.ann.ann[res.day][e.oi];
-      return { code:e.code, span: label.indexOf('/') !== -1 ? label : '', prez: a && a.prez || '', rem: a && a.rem || '', crew: crewFor(M.all, m, res.day, e.code) };
+      return { code:e.code, span: label.indexOf('/') !== -1 ? label : '', prez: a && a.prez || '', rem: a && a.rem || '', crew: crewFor(M.all, m, res.day, e.code), tm: trTimes(e.code) };
     });
     return res;
   }
@@ -473,10 +509,18 @@ function dayRangeLabelA(block, day, code, oi, A){
       '#azi .az-chip b{color:var(--acc,#ff1f3d)}' +
       '#azi .az-crew{font-size:14px;line-height:1.45;color:var(--txt,#f0d8d8);margin-top:4px}#azi .az-crew span{color:var(--txtm,#c08a8a);font-size:12px}' +
       '#azi .az-msg{font-size:14px;color:var(--txtm,#c08a8a);padding:6px 0}' +
+      '#azi .az-tm{margin-top:6px;font-size:13px;color:var(--txtm,#c08a8a)}#azi .az-tm b{color:var(--txt,#f0d8d8)}#azi .az-tm i{font-style:normal;color:var(--acc,#ff1f3d)}' +
+      '#azi .az-tabs .az-dt{flex:1.4;min-width:0;padding:7px 6px;border-radius:9px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txtm,#c08a8a);font:600 13px inherit;font-family:inherit;color-scheme:dark;cursor:pointer}#azi .az-tabs .az-dt.on{background:var(--acc2,rgba(255,31,61,.14));border-color:var(--acc,#ff1f3d);color:var(--acc,#ff1f3d)}' +
       '#azi .az-who{font-size:12px;color:var(--txtm,#c08a8a);margin-top:8px}';
     document.head.appendChild(s);
   }
-  var cur = 0, lastName = '', box = null, isOpen = false;   // programul e ascuns până se apasă „Afișează programul”
+  var cur = 0, pick = '', reqId = 0, lastName = '', box = null, isOpen = false;   // programul e ascuns până se apasă „Afișează programul”
+  function tmHtml(t){
+    var m = t.tm; if (!m) return '';
+    var a = [m.pl && '<b>' + esc(m.pl) + '</b>', m.op && esc(m.op)].filter(Boolean).join(' ');
+    var b = [m.so && '<b>' + esc(m.so) + '</b>', m.os && esc(m.os)].filter(Boolean).join(' ');
+    return '<div class="az-tm">🚆 <i>Plecat</i> ' + (a || '–') + ' → <i>Sosit</i> ' + (b || '–') + '</div>';
+  }
   function body(r){
     if (r.state === 'nomember') return '<div class="az-msg">Introdu numele ca să-ți arăt ziua.</div>';
     if (r.state === 'nofisa') return '<div class="az-msg">Nu există fișă încărcată pentru ' + esc(r.monthLabel) + '.</div>';
@@ -487,12 +531,12 @@ function dayRangeLabelA(block, day, code, oi, A){
       var hr = (t.prez ? '<span class="az-chip">Prezentare <b>' + esc(t.prez) + '</b></span>' : '') + (t.rem ? '<span class="az-chip">Remizare <b>' + esc(t.rem) + '</b></span>' : '');
       var crew = t.crew.length ? 'Cu: ' + t.crew.map(function(c){ return esc(c.name) + ' <span>(' + esc(c.role) + ')</span>'; }).join(', ') : '<span>Niciun coleg găsit pe acest tren.</span>';
       return '<div class="az-tr"><div class="az-code">Tren ' + esc(t.code) + (t.span ? ' <small>(ziua ' + esc(t.span) + ')</small>' : '') + '</div>' +
-        (hr ? '<div class="az-hr">' + hr + '</div>' : '') + '<div class="az-crew">' + crew + '</div></div>';
+        (hr ? '<div class="az-hr">' + hr + '</div>' : '') + tmHtml(t) + '<div class="az-crew">' + crew + '</div></div>';
     }).join('');
   }
   function paint(r, loading){
     var labels = ['Azi', 'Mâine', 'Poimâine'];
-    box.innerHTML = '<div class="az-tabs">' + labels.map(function(l, i){ return '<button type="button" class="az-tab' + (i === cur ? ' on' : '') + '" data-o="' + i + '">' + l + '</button>'; }).join('') + '</div>' +
+    box.innerHTML = '<div class="az-tabs">' + labels.map(function(l, i){ return '<button type="button" class="az-tab' + (i === cur ? ' on' : '') + '" data-o="' + i + '">' + l + '</button>'; }).join('') + '<input type="date" class="az-dt' + (cur === -1 && pick ? ' on' : '') + '" value="' + esc(pick) + '" title="Alege o dată" aria-label="Alege o dată"></div>' +
       '<div class="az-date">' + esc(r ? r.dateLabel : '') + '</div>' +
       '<button type="button" class="az-tg" aria-expanded="' + isOpen + '"></button>' +
       '<div class="az-bd"' + (isOpen ? '' : ' hidden') + '>' + (loading ? '<div class="az-msg">Se încarcă…</div>' : body(r)) +
@@ -502,15 +546,19 @@ function dayRangeLabelA(block, day, code, oi, A){
     lab();
     tg.onclick = function(){ isOpen = !isOpen; lab(); };
     Array.prototype.forEach.call(box.querySelectorAll('.az-tab'), function(b){
-      b.onclick = function(){ cur = +b.getAttribute('data-o'); show(); };
+      b.onclick = function(){ cur = +b.getAttribute('data-o'); pick = ''; show(); };
     });
+    var dt = box.querySelector('.az-dt');
+    if (dt) dt.onchange = function(){ if (!dt.value) return; pick = dt.value; cur = -1; show(); };
   }
   async function show(){
-    var o = cur, now = new Date(), dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + o);
-    paint({ dateLabel: DN[dt.getDay()] + ', ' + dt.getDate() + ' ' + MS[dt.getMonth()] }, true);
+    var my = ++reqId, o = (cur === -1 && pick) ? offsetOfDate(pick) : cur;
+    if (o === null) { o = 0; cur = 0; pick = ''; }
+    var now = new Date(), dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + o);
+    paint({ dateLabel: labelOf(dt, now) }, true);
     var r;
-    try { r = await compute(o); } catch(e){ r = { dateLabel:'', state:'notfound', monthLabel:'' }; box.innerHTML = '<div class="az-msg">Nu am putut încărca fișa. Încearcă din nou.</div>'; return; }
-    if (o !== cur) return;       // între timp s-a apăsat alt buton
+    try { r = await compute(o); } catch(e){ if (my === reqId) box.innerHTML = '<div class="az-msg">Nu am putut încărca fișa. Încearcă din nou.</div>'; return; }
+    if (my !== reqId) return;     // între timp s-a ales altă zi
     paint(r, false);
   }
   function init(){
@@ -522,7 +570,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     function tick(){
       var n = memberName();
       if (!n) { box.style.display = 'none'; lastName = ''; return; }
-      if (n !== lastName) { lastName = n; box.style.display = ''; cur = 0; show(); }
+      if (n !== lastName) { lastName = n; box.style.display = ''; cur = 0; pick = ''; show(); }
     }
     tick(); setInterval(tick, 2000);
     document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') { _monthCache = {}; _jc = {}; if (lastName) show(); } });

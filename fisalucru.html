@@ -158,6 +158,8 @@
   .train-group .t-code{font-family:'Share Tech Mono',monospace; color:var(--acc); font-weight:700; font-size:13px; margin-bottom:8px; display:block;}
   .t-hr{display:inline-block; margin-left:8px; padding:1px 7px; border-radius:5px; border:1px solid var(--bord2); font-family:'Share Tech Mono',monospace; font-size:11px; font-weight:400; letter-spacing:.02em;}
   .t-hr.pr{color:var(--grn);} .t-hr.rm{color:var(--org);}
+  .t-tm{margin-top:6px; font-size:12px; color:var(--txtm); font-family:'Share Tech Mono',monospace; line-height:1.5;}
+  .t-tm b{color:var(--txt);} .t-tm span{color:var(--grn);}
   .crew-row{display:flex; justify-content:space-between; font-size:12.5px; padding:4px 0; border-top:1px dashed var(--bord);}
   .crew-row:first-of-type{border-top:none;}
   .crew-name{color:var(--txt);}
@@ -1112,7 +1114,7 @@ async function runCrossSearch(){
           const hit = codes[oi];
           // Prezentare/Remizare din setul de turnusuri al rolului persoanei (mecanici / șefi tren / vânzători bilete separat)
           const rk = roleKey(b.role);
-          const A = (rk && sets[rk] && Object.keys(sets[rk]).length) ? buildAnnotation(b, sets[rk]) : null;
+          const A = rk ? pickAnn(rk, sets, d.filename || '', b) : null;
           results.push({ name: b.name, role: b.role, rk, category: CATS[cat], file: d.filename, code: hit,
             dayLabel: dayRangeLabelA(b, day, hit, oi, A), a: (A && A.ann && A.ann[day] && A.ann[day][oi]) || null });
         }
@@ -1151,7 +1153,7 @@ async function runCrossSearch(){
         : '';
       return '<div class="result-card">' +
         '<div><div class="result-name">' + escapeHtml(r.name) + span + (r.lbl ? '<span class="t-hr ' + (r.lbl === 'Prezentare' ? 'pr' : 'rm') + '">' + r.lbl + '</span>' : '') + '</div>' +
-        '<div class="result-meta">' + escapeHtml(r.role) + ' · ' + escapeHtml(r.category) + ' · ' + escapeHtml(r.file) + '</div></div>' +
+        '<div class="result-meta">' + escapeHtml(r.role) + ' · ' + escapeHtml(r.category) + ' · ' + escapeHtml(r.file) + '</div>' + timesHtml(r.code) + '</div>' +
         '<div class="result-code">' + escapeHtml(r.code) + '</div>' +
       '</div>';
     }).join('');
@@ -1287,16 +1289,49 @@ async function ghFetchOwnPontaj(){
     return JSON.parse(await res.text());
   }catch(e){ return null; }
 }
+let TRAIN_TIMES = {}, LOCNAMES = [];
+function nrmL(s){ return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+function addLocName(l){ l = String(l || '').trim(); if(l && LOCNAMES.indexOf(l) < 0) LOCNAMES.push(l); }
+
+function fileLoc(filename){
+  let n = nrmL(filename), best = null;
+  LOCNAMES.forEach(function(l){ if (nrmL(l) && n.indexOf(nrmL(l)) >= 0 && (!best || l.length > best.length)) best = l; });
+  return best;
+}
+function annScore(A){ let c = 0; if (A && A.ann) Object.keys(A.ann).forEach(function(d){ c += Object.keys(A.ann[d] || {}).length; }); return c; }
+/* Fișa are punctul în nume („… cluj.pdf”) -> doar setul acelui punct. Fără punct în nume (ex. „Decembrie”, comună
+   București + Brașov) -> încearcă toate seturile rolului și îl ia pe cel care se potrivește cel mai bine persoanei. */
+function pickAnn(rk, sets, filename, block){
+  let loc = fileLoc(filename), keys;
+  if (loc) keys = [nrmL(loc) === 'bucuresti' ? rk : rk + '|' + loc];
+  else keys = Object.keys(sets).filter(function(k){ return k === rk || k.indexOf(rk + '|') === 0; }).sort(function(a, b){ return a === rk ? -1 : b === rk ? 1 : a < b ? -1 : 1; });
+  let best = null, bs = -1;
+  keys.forEach(function(k){
+    if (!sets[k] || !Object.keys(sets[k]).length) return;
+    let A = buildAnnotation(block, sets[k]), sc = annScore(A);
+    if (sc > bs) { best = A; bs = sc; }
+  });
+  return best;
+}
+function addTimes(set){ Object.keys(set||{}).forEach(k => ((set[k] || {}).trene || []).forEach(t => { const n = String(t.nr||'').trim(); if(n && (t.pl||t.op||t.so||t.os)) TRAIN_TIMES[n] = t; })); }
+function trTimes(code){ const c = normTok(code); return TRAIN_TIMES[c] || TRAIN_TIMES[c.split('/')[0]] || null; }
+function timesHtml(code){
+  const t = trTimes(code); if(!t) return '';
+  const a = [t.pl && '<b>' + escapeHtml(t.pl) + '</b>', t.op && escapeHtml(t.op)].filter(Boolean).join(' ');
+  const b = [t.so && '<b>' + escapeHtml(t.so) + '</b>', t.os && escapeHtml(t.os)].filter(Boolean).join(' ');
+  return '<div class="t-tm">🚆 <span>Plecat</span> ' + (a || '–') + ' → <span>Sosit</span> ' + (b || '–') + '</div>';
+}
 async function loadTurnusSets(year){
   if(_turnusSetsCache[year]) return _turnusSetsCache[year];
   const out = { mecanici: {}, sefi: {}, vanzatori: {} };
   const sh = await ghFetchRaw(DATA_DIR + '/turnusuri-partajate.json');
-  if(sh){ const S = sh.TNS || { mecanici: sh.TN || {} }; Object.keys(out).forEach(r => { out[r] = S[r] || {}; }); }
+  if(sh){ const S = sh.TNS || { mecanici: sh.TN || {} }; Object.keys(S).forEach(r => { out[r] = S[r] || {}; addTimes(out[r]); const i = r.indexOf('|'); if(i > 0) addLocName(r.slice(i + 1)); }); (sh.LOCS || []).forEach(addLocName); }
   const own = await ghFetchOwnPontaj();
   const y = own && own['cfr_' + year];
   if(y){
     const X = y.TNX || {}, O = { mecanici: y.TN || {}, sefi: X.sefi || {}, vanzatori: X.vanzatori || {} };
-    Object.keys(out).forEach(r => { if(Object.keys(O[r]).length) out[r] = O[r]; });
+    Object.keys(y.TNL || {}).forEach(k => { O[k] = y.TNL[k]; const i = k.indexOf('|'); if(i > 0) addLocName(k.slice(i + 1)); });
+    Object.keys(O).forEach(r => { if(Object.keys(O[r] || {}).length){ out[r] = O[r]; addTimes(O[r]); } });
   }
   return (_turnusSetsCache[year] = out);
 }
@@ -1395,9 +1430,10 @@ async function runTeamSearch(){
   await Promise.all(matches.map(async m=>{
     m.ann = null;
     const rk = roleKey(m.block.role);
-    if(!rk) return;
     const sets = await loadTurnusSets(docYear(m.doc));
-    if(sets[rk] && Object.keys(sets[rk]).length) m.ann = buildAnnotation(m.block, sets[rk]);
+    if(!rk) return;
+    const A0 = pickAnn(rk, sets, m.doc.filename || '', m.block);
+    if(A0) m.ann = A0;
   }));
 
   function crewFor(m, d, code){
@@ -1428,7 +1464,7 @@ async function runTeamSearch(){
       const groupsHtml = codes.map(({code, oi})=>{
         const label = dayRangeLabelA(m.block, day, code, oi, m.ann);
         const span = label.indexOf('/') !== -1 ? ' <span style="color:var(--grn); font-weight:400;">(ziua ' + escapeHtml(label) + ')</span>' : '';
-        return '<div class="train-group"><span class="t-code">Tren / cod ' + escapeHtml(code) + span + hoursHtml(m.ann, day, oi) + '</span>' + crewFor(m, day, code) + '</div>';
+        return '<div class="train-group"><span class="t-code">Tren / cod ' + escapeHtml(code) + span + hoursHtml(m.ann, day, oi) + '</span>' + timesHtml(code) + crewFor(m, day, code) + '</div>';
       }).join('');
       const noTn = (m.ann && m.ann.unid.includes(day)) ? '<div class="hint" style="margin-top:10px;">Ziua ' + day + ' nu se potrivește cu niciun turnus salvat pentru acest rol — fără Prezentare/Remizare.</div>' : '';
 
@@ -1450,7 +1486,7 @@ async function runTeamSearch(){
           const label = dayRangeLabelA(m.block, d, code, oi, m.ann);
           if(label.indexOf('/') !== -1) consumedDayCode.add((d+1) + ':' + code.toLowerCase());
           const span = label.indexOf('/') !== -1 ? ' <span style="color:var(--grn); font-weight:400;">(ziua ' + escapeHtml(label) + ')</span>' : '';
-          return '<div class="train-group"><span class="t-code">Tren / cod ' + escapeHtml(code) + span + hoursHtml(m.ann, d, oi) + '</span>' + crewFor(m, d, code) + '</div>';
+          return '<div class="train-group"><span class="t-code">Tren / cod ' + escapeHtml(code) + span + hoursHtml(m.ann, d, oi) + '</span>' + timesHtml(code) + crewFor(m, d, code) + '</div>';
         }).join('');
         if(!codesHtml.trim()) continue;
         dayGroups += '<div class="section-title" style="margin:16px 0 6px;">Ziua ' + d + '</div>' + codesHtml;

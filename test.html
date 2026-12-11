@@ -87,6 +87,10 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
 .tn-field input{background:var(--surf2);border:1px solid var(--bord2);border-radius:5px;color:var(--txt);font-family:'Share Tech Mono',monospace;font-size:.73rem;padding:4px 6px;width:100%}
 .seg-actions{display:flex;gap:5px;margin-top:6px}
 .calc-note{font-size:.65rem;color:var(--grn);font-family:'Share Tech Mono',monospace;margin-top:4px}
+.tr-row{display:flex;gap:6px;flex-wrap:wrap;align-items:flex-end;margin-bottom:6px;padding:6px 8px;border:1px solid var(--bord);border-radius:7px;background:var(--surf)}
+.tr-row .tn-field input,.tr-row .tn-field select{font-size:.75rem}
+.tr-sub{font-size:.58rem;color:var(--grn);font-family:'Share Tech Mono',monospace;line-height:1.35;margin-top:2px;white-space:normal}
+
 .yr-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:12px 0}
 .yr-btn{background:var(--surf);border:1px solid var(--bord2);border-radius:8px;padding:11px 5px;font-family:'Rajdhani',sans-serif;font-size:1.05rem;font-weight:700;color:var(--txt);cursor:pointer}
 .yr-btn.cur-yr{border-color:var(--acc);color:var(--acc);background:var(--acc2)}
@@ -441,7 +445,7 @@ function renderTags(){
   const w=document.getElementById('tagList');w.innerHTML='';
   const add=(src,cls)=>Object.keys(src).sort(keyCmp).forEach(k=>{
     const sp=document.createElement('span');sp.className='tag'+cls;
-    const note=(src[k].note||'').trim();sp.textContent=lbl(k)+(note?` (${note})`:'');w.appendChild(sp);
+    const note=(src[k].note||'').trim();sp.textContent=lbl(k)+(note?` (${note})`:'');const tt=(src[k].trene||[]).map(t=>t.nr+': '+trainTxt(t)).filter(x=>/→/.test(x)).join('\n');if(tt)sp.title=tt;w.appendChild(sp);
   });
   const lab=t=>{const e=document.createElement('div');e.style.cssText='width:100%;font-size:.62rem;color:var(--txtd);text-transform:uppercase;letter-spacing:1.5px;margin-top:2px';e.textContent=t;w.appendChild(e)};
   const sh=ghToken?{}:SHARED;
@@ -465,6 +469,7 @@ function xsub(dd,cc){
   r.only=so>=Math.max(0,p2m(dd.ol));return r;
 }
 function renderTable(){
+  const TM=timesMap();
   const body=document.getElementById('tbody');body.innerHTML='';
   const m=curM,days=new Date(curYear,m+1,0).getDate(),hols=buildHols(curYear);
   let tL=0,tO=0,tN=0,tF=0,zile=0;
@@ -513,7 +518,9 @@ function renderTable(){
     const tdN=document.createElement('td'),iN=document.createElement('input');
     iN.className='ne';iN.value=dd.note||'';
     iN.addEventListener('change',function(){setF(m,d,'note',this.value)});
-    tdN.appendChild(iN);tr.appendChild(tdN);
+    tdN.appendChild(iN);
+    {const seen={};(dd.note||'').split(/[\s\/+()]+/).forEach(n=>{if(/^\d{3,6}$/.test(n)&&TM[n]&&!seen[n]){seen[n]=1;const s=document.createElement('div');s.className='tr-sub';s.textContent=n+': '+trainTxt(TM[n]);tdN.appendChild(s)}})}
+    tr.appendChild(tdN);
     body.appendChild(tr);
   }
   const tot=document.createElement('tr');tot.className='totrow';
@@ -548,6 +555,78 @@ function updateCards(){
   else{se.textContent='-'+fmtm(-supl);se.style.color='var(--red)';set('cSuplNote','sub normă')}
 }
 
+
+// ── TRENURI: plecat / sosit (în loc de descriere liberă) ──
+// TN[k].trene = [{nr, g (segmentul, 0-based), pl, op (stația și ora de plecare), so, os (stația și ora de sosire)}]
+// TN[k].note se generează automat din listă (restul site-ului se bazează pe ea).
+function buildNote(tr){
+  const g={};(tr||[]).forEach(t=>{const n=String(t.nr||'').trim();if(!n)return;const i=+t.g||0;(g[i]=g[i]||[]).push(n)});
+  return Object.keys(g).map(Number).sort((a,b)=>a-b).map(i=>g[i].join(' ')).join(' / ');
+}
+function normTm(v){v=String(v||'').trim();const r=v.match(/^(\d{1,2})[:\.](\d{2})$/);return r?String(+r[1]).padStart(2,'0')+':'+r[2]:v}
+function trainTxt(t){
+  const a=[t.pl,t.op].filter(Boolean).join(' '),b=[t.so,t.os].filter(Boolean).join(' ');
+  return(a||b)?'Plecat '+(a||'–')+' → Sosit '+(b||'–'):'';
+}
+function timesMap(){
+  const m={};
+  const add=set=>Object.keys(set||{}).forEach(k=>((set[k]||{}).trene||[]).forEach(t=>{const n=String(t.nr||'').trim();if(n&&(t.pl||t.op||t.so||t.os)&&!m[n])m[n]=t}));
+  add(TN);Object.keys(TNS||{}).forEach(r=>add(TNS[r]));Object.keys(SHAREDS||{}).forEach(r=>add(SHAREDS[r]));add(SHARED);
+  return m;
+}
+function trEditor(arr,segCount,onChange,onList){
+  const wrap=document.createElement('div');
+  arr.forEach((t,i)=>{
+    const row=document.createElement('div');row.className='tr-row';
+    const fld=(lab,key,ph,w,tm)=>{
+      const f=document.createElement('div');f.className='tn-field';
+      const l=document.createElement('label');l.textContent=lab;const inp=document.createElement('input');
+      inp.value=t[key]||'';inp.placeholder=ph||'';inp.style.width=w;
+      inp.addEventListener('change',function(){let v=this.value.trim();if(tm){v=normTm(v);this.value=v}if(key==='nr'){v=v.replace(/\s+/g,'');this.value=v}t[key]=v;onChange()});
+      f.appendChild(l);f.appendChild(inp);return f;
+    };
+    row.appendChild(fld('Tren','nr','16568','74px'));
+    const sf=document.createElement('div');sf.className='tn-field';
+    const sl=document.createElement('label');sl.textContent='Segment';const se=document.createElement('select');se.className='fld';se.style.width='62px';
+    for(let s=0;s<Math.max(1,segCount);s++){const o=document.createElement('option');o.value=s;o.textContent=s+1;se.appendChild(o)}
+    se.value=Math.min(+t.g||0,Math.max(1,segCount)-1);
+    se.addEventListener('change',function(){t.g=+this.value;onChange()});
+    sf.appendChild(sl);sf.appendChild(se);row.appendChild(sf);
+    row.appendChild(fld('Plecat din stația','pl','Brașov','110px'));
+    row.appendChild(fld('Ora','op','12:30','58px',true));
+    row.appendChild(fld('Sosit în stația','so','Sinaia','110px'));
+    row.appendChild(fld('Ora','os','14:05','58px',true));
+    const x=document.createElement('button');x.className='btn btn-r btn-sm';x.textContent='✕';
+    x.addEventListener('click',function(){arr.splice(i,1);onChange();onList()});
+    row.appendChild(x);wrap.appendChild(row);
+  });
+  const add=document.createElement('button');add.className='btn btn-s btn-sm';add.textContent='+ Adaugă tren';
+  add.addEventListener('click',function(){const last=arr[arr.length-1];arr.push({nr:'',g:last?(+last.g||0):0,pl:last?last.so||'':'',op:'',so:'',os:''});onChange();onList()});
+  wrap.appendChild(add);
+  return wrap;
+}
+let newTr=[];
+function renderNewTr(){const h=document.getElementById('nTrWrap');if(!h)return;h.innerHTML='';h.appendChild(trEditor(newTr,newSegs.length,()=>{},renderNewTr))}
+function fillTrHost(k,host){
+  const t=TN[k];t.trene=t.trene||[];
+  host.innerHTML='';
+  const lab=document.createElement('div');lab.className='tn-field';lab.innerHTML='<label>Trenuri (plecat / sosit)</label>';host.appendChild(lab);
+  if(!t.trene.length&&t.note){
+    const old=document.createElement('div');old.className='calc-note';old.style.color='var(--txtm)';
+    old.textContent='Notă veche: '+t.note+' ';
+    if(!isShared(k)){const b=document.createElement('button');b.className='btn btn-s btn-sm';b.textContent='↻ Transformă în listă de trenuri';b.addEventListener('click',function(){convNote(k)});old.appendChild(b)}
+    host.appendChild(old);
+  }
+  host.appendChild(trEditor(t.trene,(t.segmente||[]).length,()=>{t.note=buildNote(t.trene);save()},()=>{fillTrHost(k,host);const h=document.querySelector('#tni_'+k+' .tn-item-hdr span:nth-child(2)');if(h)h.textContent=t.note||''}));
+}
+function convNote(k){
+  const t=TN[k];
+  const groups=String(t.note||'').replace(/(\d)\/(\d{3,})/g,'$1 / $2').split(/\s+\/\s*|\s*\/\s+/);
+  const tr=[];groups.forEach((g,gi)=>g.split(/\s+/).filter(x=>/^\d{3,6}(\/\d+)?$/.test(x)).forEach(n=>tr.push({nr:n,g:gi,pl:'',op:'',so:'',os:''})));
+  if(!tr.length)return;
+  t.trene=tr;t.note=buildNote(tr);save();renderEditorList();
+}
+
 // ── EDITOR TURNUS ──
 function openEditor(){renderEditorList();document.getElementById('editorOverlay').classList.add('open')}
 function closeEditor(){document.getElementById('editorOverlay').classList.remove('open');save();renderTags();renderTabs();renderTable()}
@@ -558,12 +637,13 @@ function buildAddTnBox(){
     <p style="font-size:.72rem;color:var(--txtm);margin-bottom:8px">Introdu prezentarea și ieșirea pentru fiecare segment. Orele, odihna și orele de noapte se calculează automat, pe segmente.</p>
     <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:8px">
       <div class="tn-field" style="width:80px"><label>Cod turnus</label><input id="nCode" placeholder="T13 / CO / CM"></div>
-      <div class="tn-field" style="flex:1;min-width:200px"><label>Notă / Trenuri</label><input id="nNote" placeholder="10245→10251"></div>
     </div>
     <div id="nSegsWrap"></div>
+    <div class="tn-field" style="margin-top:10px"><label>Trenuri (plecat / sosit) — în loc de descriere</label></div>
+    <div id="nTrWrap"></div>
     <div style="display:flex;gap:6px;margin-top:8px"><button class="btn btn-s btn-sm" onclick="addNewSeg()">+ Adaugă segment</button><button class="btn btn-g btn-sm" onclick="saveNewTN()">✓ Salvează turnus</button></div>
     <div id="nCalcPreview" class="calc-note"></div></div>`;
-  newSegs=[{prez:'',iesire:''},{prez:'',iesire:''}];renderNewSegs();
+  newSegs=[{prez:'',iesire:''},{prez:'',iesire:''}];newTr=[{nr:'',g:0,pl:'',op:'',so:'',os:''}];renderNewSegs();renderNewTr();
 }
 function renderNewSegs(){
   const wrap=document.getElementById('nSegsWrap');if(!wrap)return;wrap.innerHTML='';
@@ -579,22 +659,23 @@ function renderNewSegs(){
     div.innerHTML=`<span style="font-family:Rajdhani,sans-serif;font-size:.75rem;color:var(--acc);min-width:70px">Segment ${i+1}</span>
       <div class="tn-field"><label>Prezentare</label><input style="width:80px" value="${seg.prez}" placeholder="08:00" onchange="newSegs[${i}].prez=this.value;renderNewSegs()"></div>
       <div class="tn-field"><label>Ieșire</label><input style="width:80px" value="${seg.iesire}" placeholder="16:00" onchange="newSegs[${i}].iesire=this.value;renderNewSegs()"></div>
-      ${i>0?`<button class="btn btn-r btn-sm" onclick="newSegs.splice(${i},1);renderNewSegs()">✕</button>`:''}`;
+      ${i>0?`<button class="btn btn-r btn-sm" onclick="newSegs.splice(${i},1);renderNewSegs();renderNewTr()">✕</button>`:''}`;
     wrap.appendChild(div);
   });
   const pv=document.getElementById('nCalcPreview');if(pv){pv.style.color='var(--grn)';pv.textContent=calcTxt(calcTurnusAuto(newSegs.filter(s=>s.prez&&s.iesire)))}
 }
-function addNewSeg(){newSegs.push({prez:'',iesire:''});renderNewSegs()}
+function addNewSeg(){newSegs.push({prez:'',iesire:''});renderNewSegs();renderNewTr()}
 function saveNewTN(){
   const pv=document.getElementById('nCalcPreview');
   const num=normCode(document.getElementById('nCode').value);
   const segs=newSegs.filter(s=>s.prez&&s.iesire);
   if(!num){pv.style.color='var(--red)';pv.textContent='❌ Cod invalid! Ex: T13, CO, CM';return}
   if(!segs.length){pv.style.color='var(--red)';pv.textContent='❌ Adaugă cel puțin un segment!';return}
-  TN[num]={segmente:segs,note:document.getElementById('nNote').value};
+  const trn=newTr.map(t=>({nr:String(t.nr||'').trim(),g:+t.g||0,pl:(t.pl||'').trim(),op:normTm(t.op),so:(t.so||'').trim(),os:normTm(t.os)})).filter(t=>t.nr);
+  TN[num]={segmente:segs,trene:trn,note:buildNote(trn)};
   save();renderEditorList();renderTags();
-  document.getElementById('nCode').value='';document.getElementById('nNote').value='';
-  newSegs=[{prez:'',iesire:''},{prez:'',iesire:''}];renderNewSegs();
+  document.getElementById('nCode').value='';
+  newSegs=[{prez:'',iesire:''},{prez:'',iesire:''}];newTr=[{nr:'',g:0,pl:'',op:'',so:'',os:''}];renderNewSegs();renderNewTr();
   pv.style.color='var(--grn)';pv.textContent='✅ '+lbl(num)+' salvat!';
 }
 function renderEditorList(){
@@ -610,10 +691,11 @@ function renderEditorList(){
         <div class="tn-field"><label>Ieșire</label><input value="${seg.iesire||''}" onchange="TN['${k}'].segmente[${i}].iesire=this.value;updateTNCalc('${k}');save()"></div></div></div>`;
     });
     h+=`<div class="seg-actions"><button class="btn btn-s btn-sm" onclick="addSegToTN('${k}')">+ Segment</button><button class="btn btn-r btn-sm" onclick="removeLastSeg('${k}')">- Segment</button></div>
-      <div class="tn-field" style="margin-top:6px"><label>Notă / Trenuri</label><input value="${t.note||''}" onchange="TN['${k}'].note=this.value;save()"></div>
+      <div class="tr-host" style="margin-top:8px"></div>
       <div class="calc-note" id="calc_${k}">${calcTxt(calcTurnusAuto(t.segmente||[]))}</div>`;
     div.innerHTML=h;
-    if(isShared(k)){div.querySelectorAll('input').forEach(i=>i.disabled=true);div.querySelectorAll('button').forEach(b=>b.remove());div.querySelector('.tn-num').textContent+=' 🔒'}
+    fillTrHost(k,div.querySelector('.tr-host'));
+    if(isShared(k)){div.querySelectorAll('input,select').forEach(i=>i.disabled=true);div.querySelectorAll('button').forEach(b=>b.remove());div.querySelector('.tn-num').textContent+=' 🔒'}
     w.appendChild(div);
   });
 }
@@ -806,7 +888,7 @@ function splitBlocksStructured(rows){
 
 const SITE={o:'vladynitu1',r:'vladynitu1.github.io',b:'main'};
 const SHARED_PATH='data/turnusuri-partajate.json';
-function cleanTNS(){const o={};TNS[ROLE]=TN;Object.keys(ROLES).forEach(r=>{o[r]={};Object.keys(TNS[r]||{}).forEach(k=>{o[r][k]={segmente:TNS[r][k].segmente,note:TNS[r][k].note||''}})});return o}
+function cleanTNS(){const o={};TNS[ROLE]=TN;Object.keys(ROLES).forEach(r=>{o[r]={};Object.keys(TNS[r]||{}).forEach(k=>{o[r][k]={segmente:TNS[r][k].segmente,note:TNS[r][k].note||'',trene:TNS[r][k].trene||[]}})});return o}
 const anyTN=()=>Object.keys(ROLES).some(r=>Object.keys(TNS[r]||{}).length);
 function schedulePublish(){
   if(!ghToken||!anyTN())return;

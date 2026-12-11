@@ -87,6 +87,10 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
 .tn-field input{background:var(--surf2);border:1px solid var(--bord2);border-radius:5px;color:var(--txt);font-family:'Share Tech Mono',monospace;font-size:.73rem;padding:4px 6px;width:100%}
 .seg-actions{display:flex;gap:5px;margin-top:6px}
 .calc-note{font-size:.65rem;color:var(--grn);font-family:'Share Tech Mono',monospace;margin-top:4px}
+.tr-row{display:flex;gap:6px;flex-wrap:wrap;align-items:flex-end;margin-bottom:6px;padding:6px 8px;border:1px solid var(--bord);border-radius:7px;background:var(--surf)}
+.tr-row .tn-field input,.tr-row .tn-field select{font-size:.75rem}
+.tr-sub{font-size:.58rem;color:var(--grn);font-family:'Share Tech Mono',monospace;line-height:1.35;margin-top:2px;white-space:normal}
+
 .yr-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:12px 0}
 .yr-btn{background:var(--surf);border:1px solid var(--bord2);border-radius:8px;padding:11px 5px;font-family:'Rajdhani',sans-serif;font-size:1.05rem;font-weight:700;color:var(--txt);cursor:pointer}
 .yr-btn.cur-yr{border-color:var(--acc);color:var(--acc);background:var(--acc2)}
@@ -216,7 +220,28 @@ let db={},TN={},SHARED={};
 const ROLES={mecanici:'Mecanici',sefi:'Șefi tren',vanzatori:'Vânzători bilete'};
 let ROLE='mecanici';try{const r=localStorage.getItem('pontaj_rol');if(ROLES[r])ROLE=r}catch(e){}
 let TNS={mecanici:{},sefi:{},vanzatori:{}},SHAREDS={},DBS={mecanici:{},sefi:{},vanzatori:{}};
-function setTN(o){TNS[ROLE]=o;TN=o}
+// ── PUNCTE DE LUCRU ──  (fiecare rol are seturi separate de turnusuri + pontaj pe punct de lucru)
+const DEF_LOC='București'; // datele de până acum (fără punct de lucru) aparțin Bucureștiului
+const normL=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+let LOCS=['București','Brașov'];
+try{const l=JSON.parse(localStorage.getItem('pontaj_locs')||'null');if(Array.isArray(l)&&l.length)LOCS=l.map(x=>String(x).trim()).filter(Boolean)}catch(e){}
+if(!LOCS.some(l=>normL(l)===normL(DEF_LOC)))LOCS.push(DEF_LOC);
+// Punctele de lucru le vede/modifică doar administratorul (cel cu token GitHub). Restul rămân pe setul de bază, local, ca până acum.
+const IS_ADMIN=(()=>{try{return !!localStorage.getItem('emx_gh_token')}catch(e){return false}})();
+let LOC=DEF_LOC;if(IS_ADMIN){try{const x=localStorage.getItem('pontaj_loc');const f=LOCS.find(l=>normL(l)===normL(x));if(f)LOC=f}catch(e){}}
+function saveLocs(){try{localStorage.setItem('pontaj_locs',JSON.stringify(LOCS));localStorage.setItem('pontaj_loc',LOC)}catch(e){}}
+const SKof=(r,l)=>normL(l)===normL(DEF_LOC)?r:r+'|'+l; // cheia setului: "mecanici" (Brașov) sau "mecanici|Cluj"
+const SK=()=>SKof(ROLE,LOC);
+const RL=()=>ROLES[ROLE]+' · '+LOC;
+function locOfFile(fn){const n=normL(fn);let best=null;LOCS.forEach(l=>{if(normL(l)!==normL(DEF_LOC)&&normL(l)&&n.includes(normL(l))&&(!best||l.length>best.length))best=l});return best||DEF_LOC}
+function mergeLocs(a){if(!Array.isArray(a))return;let ch=false;a.forEach(l=>{l=String(l).trim();if(l&&!LOCS.some(x=>normL(x)===normL(l))){LOCS.push(l);ch=true}});if(ch){saveLocs();renderRoleBar()}}
+function packYear(){
+  const TNL={},DBL={};
+  Object.keys(TNS).forEach(k=>{if(k.includes('|')&&Object.keys(TNS[k]||{}).length)TNL[k]=TNS[k]});
+  Object.keys(DBS).forEach(k=>{if(k.includes('|')&&Object.keys(DBS[k]||{}).length)DBL[k]=DBS[k]});
+  return{db:DBS.mecanici,TN:TNS.mecanici,TNX:{sefi:TNS.sefi,vanzatori:TNS.vanzatori},DBX:{sefi:DBS.sefi,vanzatori:DBS.vanzatori},TNL,DBL};
+}
+function setTN(o){TNS[SK()]=o;TN=o}
 function renderRoleBar(){
   document.querySelectorAll('.roleBar').forEach(w=>{
     w.innerHTML='';
@@ -225,15 +250,56 @@ function renderRoleBar(){
       const b=document.createElement('button');b.className='btn btn-sm '+(r===ROLE?'btn-g':'btn-s');b.textContent=ROLES[r];
       b.onclick=()=>setRole(r);w.appendChild(b);
     });
+    if(!IS_ADMIN)return;
+    const br=document.createElement('div');br.style.cssText='flex-basis:100%;height:0';w.appendChild(br);
+    const l2=document.createElement('span');l2.style.cssText=l.style.cssText;l2.textContent='Punct de lucru:';w.appendChild(l2);
+    LOCS.forEach(x=>{
+      const b=document.createElement('button');b.className='btn btn-sm '+(normL(x)===normL(LOC)?'btn-g':'btn-s');b.textContent=x;
+      b.onclick=()=>setLoc(x);w.appendChild(b);
+    });
+    const a=document.createElement('button');a.className='btn btn-s btn-sm';a.textContent='＋ Punct nou';a.onclick=addLoc;w.appendChild(a);
+    if(normL(LOC)!==normL(DEF_LOC)){const d=document.createElement('button');d.className='btn btn-r btn-sm';d.textContent='🗑 Șterge '+LOC;d.onclick=delLoc;w.appendChild(d)}
   });
 }
-function setRole(r){
-  if(!ROLES[r]||r===ROLE)return;
-  TNS[ROLE]=TN;DBS[ROLE]=db;ROLE=r;TN=TNS[r];db=DBS[r];SHARED=SHAREDS[r]||{};
-  try{localStorage.setItem('pontaj_rol',r)}catch(e){}
-  renderTags();renderTabs();renderTable();
-  const t=document.getElementById('addTnTitle');if(t)t.textContent='+ Adaugă Turnus Nou — '+ROLES[ROLE];
+function switchScope(r,l){
+  if(!IS_ADMIN)l=DEF_LOC;
+  if(r===ROLE&&normL(l)===normL(LOC))return;
+  TNS[SK()]=TN;DBS[SK()]=db;ROLE=r;LOC=l;
+  const k=SK();TN=TNS[k]=TNS[k]||{};db=DBS[k]=DBS[k]||{};SHARED=SHAREDS[k]||{};
+  try{localStorage.setItem('pontaj_rol',r);localStorage.setItem('pontaj_loc',l)}catch(e){}
+  renderRoleBar();renderTags();renderTabs();renderTable();
+  const t=document.getElementById('addTnTitle');if(t)t.textContent='+ Adaugă Turnus Nou — '+RL();
   if(document.getElementById('editorOverlay').classList.contains('open'))renderEditorList();
+  const po=document.getElementById('preiaOverlay');if(po&&po.classList.contains('open')&&typeof onPreiaLuna==='function')onPreiaLuna();
+}
+function setRole(r){if(ROLES[r])switchScope(r,LOC)}
+function setLoc(l){switchScope(ROLE,l)}
+function addLoc(){
+  if(!IS_ADMIN)return;
+  let n=prompt('Numele punctului de lucru nou (ex. Cluj, Ploiești):');n=(n||'').trim();if(!n)return;
+  const ex=LOCS.find(x=>normL(x)===normL(n));
+  if(!ex){LOCS.push(n);saveLocs()}
+  switchScope(ROLE,ex||n);save();
+}
+function delLoc(){
+  if(!IS_ADMIN)return;
+  if(normL(LOC)===normL(DEF_LOC))return;
+  TNS[SK()]=TN;DBS[SK()]=db;
+  const has=Object.keys(ROLES).some(r=>{const k=SKof(r,LOC);return Object.keys(TNS[k]||{}).length||Object.keys(DBS[k]||{}).length});
+  if(has){alert('„'+LOC+'" are turnusuri sau pontaj salvate în '+curYear+'. Golește-le întâi (⚙ Turnus-uri → Golește), apoi poți șterge punctul.');return}
+  if(!confirm('Ștergi punctul de lucru „'+LOC+'" din listă?'))return;
+  LOCS=LOCS.filter(x=>normL(x)!==normL(LOC));
+  switchScope(ROLE,DEF_LOC);saveLocs();save();
+}
+function copyTnFrom(src){
+  if(!IS_ADMIN)return;
+  const k=SKof(ROLE,src),S=Object.assign({},SHAREDS[k]||{},k===SK()?TN:(TNS[k]||{}));
+  const keys=Object.keys(S);if(!keys.length){alert('Nu există turnusuri la '+src+' ('+ROLES[ROLE]+').');return}
+  const add=keys.filter(x=>!TN[x]);
+  if(!add.length){alert('Toate codurile din '+src+' există deja la '+LOC+'.');return}
+  if(!confirm('Copiez '+add.length+' turnusuri ('+ROLES[ROLE]+') din '+src+' în '+LOC+'? Cele cu același cod din '+LOC+' rămân neschimbate.'))return;
+  add.forEach(x=>{TN[x]=JSON.parse(JSON.stringify(S[x]))});
+  save();renderEditorList();renderTags();
 }
 const lbl=k=>/^\d+$/.test(String(k))?'T'+k:String(k);
 const keyCmp=(a,b)=>{const x=/^\d+$/.test(a),y=/^\d+$/.test(b);return x&&y?+a-+b:x?-1:y?1:a<b?-1:a>b?1:0};
@@ -278,7 +344,7 @@ function updateStatusDot(){
   if(!ghToken)setSyncStatus('local','Fără token — local');
 }
 function save(){
-  try{TNS[ROLE]=TN;DBS[ROLE]=db;localStorage.setItem('cfr_'+curYear,JSON.stringify({db:DBS.mecanici,TN:TNS.mecanici,TNX:{sefi:TNS.sefi,vanzatori:TNS.vanzatori},DBX:{sefi:DBS.sefi,vanzatori:DBS.vanzatori}}));localStorage.setItem('cfr_yr',String(curYear))}catch(e){}
+  try{TNS[SK()]=TN;DBS[SK()]=db;localStorage.setItem('cfr_'+curYear,JSON.stringify(packYear()));localStorage.setItem('cfr_yr',String(curYear))}catch(e){}
   schedulePublish();
   if(ghToken){setSyncStatus('syncing','Se salvează...');clearTimeout(syncTimeout);syncTimeout=setTimeout(saveToGithub,2000)}
   else setSyncStatus('local','Local');
@@ -287,7 +353,7 @@ async function saveToGithub(){
   if(!ghToken)return;
   const all={};
   for(let y=YEAR_MIN;y<=YEAR_MAX;y++){try{const s=localStorage.getItem('cfr_'+y);if(s)all['cfr_'+y]=JSON.parse(s)}catch(e){}}
-  all['cfr_yr']=String(curYear);
+  all['cfr_yr']=String(curYear);all['pontaj_locs']=JSON.stringify(LOCS);
   try{
     let sha='';
     const chk=await fetch(`https://api.github.com/repos/${GH_USER}/${GH_REPO}/contents/${GH_FILE}?_=${Date.now()}`,{headers:ghHeaders()});
@@ -314,13 +380,18 @@ async function loadFromGithub(){
 }
 function loadYear(){loadYear0();mergeShared()}
 function loadYear0(){
-  try{const s=localStorage.getItem('cfr_'+curYear);if(s){const p=JSON.parse(s),x=p.TNX||{},y=p.DBX||{};DBS={mecanici:p.db||{},sefi:y.sefi||{},vanzatori:y.vanzatori||{}};TNS={mecanici:p.TN||{},sefi:x.sefi||{},vanzatori:x.vanzatori||{}}}else{DBS={mecanici:{},sefi:{},vanzatori:{}};TNS={mecanici:{},sefi:{},vanzatori:{}}}}catch(e){DBS={mecanici:{},sefi:{},vanzatori:{}};TNS={mecanici:{},sefi:{},vanzatori:{}}}
-  TN=TNS[ROLE];db=DBS[ROLE];
+  DBS={mecanici:{},sefi:{},vanzatori:{}};TNS={mecanici:{},sefi:{},vanzatori:{}};
+  try{const s=localStorage.getItem('cfr_'+curYear);if(s){const p=JSON.parse(s),x=p.TNX||{},y=p.DBX||{};
+    DBS={mecanici:p.db||{},sefi:y.sefi||{},vanzatori:y.vanzatori||{}};TNS={mecanici:p.TN||{},sefi:x.sefi||{},vanzatori:x.vanzatori||{}};
+    Object.assign(DBS,p.DBL||{});Object.assign(TNS,p.TNL||{})}}catch(e){}
+  Object.keys(ROLES).forEach(r=>{const k=r+'|'+DEF_LOC;
+    [[TNS],[DBS]].forEach(([O])=>{if(O[k]){if(O===DBS){O[r]=O[r]||{};Object.keys(O[k]).forEach(m=>{if(!O[r][m])O[r][m]=O[k][m]})}else{O[r]=O[r]||{};Object.keys(O[k]).forEach(c=>{if(!O[r][c])O[r][c]=O[k][c]})}delete O[k]}});});
+  TN=TNS[SK()]=TNS[SK()]||{};db=DBS[SK()]=DBS[SK()]||{};
 }
 function load(){
   loadYear();updateStatusDot();
   if(ghToken){
-    loadFromGithub().then(ok=>{if(ok){loadYear();renderTags();renderTabs();renderTable()}});
+    loadFromGithub().then(ok=>{if(ok){try{mergeLocs(JSON.parse(localStorage.getItem('pontaj_locs')||'[]'))}catch(e){}loadYear();renderTags();renderTabs();renderTable()}});
   }else setSyncStatus('local','Local');
 }
 window.addEventListener('storage',e=>{if(e.key==='emx_gh_token')location.reload()});
@@ -398,7 +469,7 @@ function writeNextYear(acc2){
   const days=Object.values(acc2);
   if(!o&&!days.length)return;
   o=o||{db:{},TN:{}};o.db=o.db||{};
-  let tgt=o.db;if(ROLE!=='mecanici'){o.DBX=o.DBX||{};o.DBX[ROLE]=o.DBX[ROLE]||{};tgt=o.DBX[ROLE]}
+  let tgt=o.db;const _k=SK();if(_k.includes('|')){o.DBL=o.DBL||{};o.DBL[_k]=o.DBL[_k]||{};tgt=o.DBL[_k]}else if(ROLE!=='mecanici'){o.DBX=o.DBX||{};o.DBX[ROLE]=o.DBX[ROLE]||{};tgt=o.DBX[ROLE]}
   const J=tgt[0]=tgt[0]||{};
   Object.keys(J).forEach(d=>{const x=J[d];if(x.overflow&&/continuare|început/.test(x.note||''))J[d]=blankDay()});
   days.forEach(x=>{
@@ -514,7 +585,8 @@ function renderTable(){
     const tdN=document.createElement('td'),iN=document.createElement('input');
     iN.className='ne';iN.value=dd.note||'';
     iN.addEventListener('change',function(){setF(m,d,'note',this.value)});
-    tdN.appendChild(iN);tr.appendChild(tdN);
+    tdN.appendChild(iN);
+    tr.appendChild(tdN);
     body.appendChild(tr);
   }
   const tot=document.createElement('tr');tot.className='totrow';
@@ -549,22 +621,95 @@ function updateCards(){
   else{se.textContent='-'+fmtm(-supl);se.style.color='var(--red)';set('cSuplNote','sub normă')}
 }
 
+
+// ── TRENURI: plecat / sosit (în loc de descriere liberă) ──
+// TN[k].trene = [{nr, g (segmentul, 0-based), pl, op (stația și ora de plecare), so, os (stația și ora de sosire)}]
+// TN[k].note se generează automat din listă (restul site-ului se bazează pe ea).
+function buildNote(tr){
+  const g={};(tr||[]).forEach(t=>{const n=String(t.nr||'').trim();if(!n)return;const i=+t.g||0;(g[i]=g[i]||[]).push(n)});
+  return Object.keys(g).map(Number).sort((a,b)=>a-b).map(i=>g[i].join(' ')).join(' / ');
+}
+function normTm(v){v=String(v||'').trim();const r=v.match(/^(\d{1,2})[:\.](\d{2})$/);return r?String(+r[1]).padStart(2,'0')+':'+r[2]:v}
+function trainTxt(t){
+  const a=[t.pl,t.op].filter(Boolean).join(' '),b=[t.so,t.os].filter(Boolean).join(' ');
+  return(a||b)?'Plecat '+(a||'–')+' → Sosit '+(b||'–'):'';
+}
+function timesMap(){
+  const m={};
+  const add=set=>Object.keys(set||{}).forEach(k=>((set[k]||{}).trene||[]).forEach(t=>{const n=String(t.nr||'').trim();if(n&&(t.pl||t.op||t.so||t.os)&&!m[n])m[n]=t}));
+  add(TN);Object.keys(TNS||{}).forEach(r=>add(TNS[r]));Object.keys(SHAREDS||{}).forEach(r=>add(SHAREDS[r]));add(SHARED);
+  return m;
+}
+function trEditor(arr,segCount,onChange,onList){
+  const wrap=document.createElement('div');
+  arr.forEach((t,i)=>{
+    const row=document.createElement('div');row.className='tr-row';
+    const fld=(lab,key,ph,w,tm)=>{
+      const f=document.createElement('div');f.className='tn-field';
+      const l=document.createElement('label');l.textContent=lab;const inp=document.createElement('input');
+      inp.value=t[key]||'';inp.placeholder=ph||'';inp.style.width=w;
+      inp.addEventListener('change',function(){let v=this.value.trim();if(tm){v=normTm(v);this.value=v}if(key==='nr'){v=v.replace(/\s+/g,'');this.value=v}t[key]=v;onChange()});
+      f.appendChild(l);f.appendChild(inp);return f;
+    };
+    row.appendChild(fld('Tren','nr','16568','74px'));
+    const sf=document.createElement('div');sf.className='tn-field';
+    const sl=document.createElement('label');sl.textContent='Segment';const se=document.createElement('select');se.className='fld';se.style.width='62px';
+    for(let s=0;s<Math.max(1,segCount);s++){const o=document.createElement('option');o.value=s;o.textContent=s+1;se.appendChild(o)}
+    se.value=Math.min(+t.g||0,Math.max(1,segCount)-1);
+    se.addEventListener('change',function(){t.g=+this.value;onChange()});
+    sf.appendChild(sl);sf.appendChild(se);row.appendChild(sf);
+    row.appendChild(fld('Plecat din stația','pl','Brașov','110px'));
+    row.appendChild(fld('Ora','op','12:30','58px',true));
+    row.appendChild(fld('Sosit în stația','so','Sinaia','110px'));
+    row.appendChild(fld('Ora','os','14:05','58px',true));
+    const x=document.createElement('button');x.className='btn btn-r btn-sm';x.textContent='✕';
+    x.addEventListener('click',function(){arr.splice(i,1);onChange();onList()});
+    row.appendChild(x);wrap.appendChild(row);
+  });
+  const add=document.createElement('button');add.className='btn btn-s btn-sm';add.textContent='+ Adaugă tren';
+  add.addEventListener('click',function(){const last=arr[arr.length-1];arr.push({nr:'',g:last?(+last.g||0):0,pl:last?last.so||'':'',op:'',so:'',os:''});onChange();onList()});
+  wrap.appendChild(add);
+  return wrap;
+}
+let newTr=[];
+function renderNewTr(){const h=document.getElementById('nTrWrap');if(!h)return;h.innerHTML='';h.appendChild(trEditor(newTr,newSegs.length,()=>{},renderNewTr))}
+function fillTrHost(k,host){
+  const t=TN[k];t.trene=t.trene||[];
+  host.innerHTML='';
+  const lab=document.createElement('div');lab.className='tn-field';lab.innerHTML='<label>Trenuri (plecat / sosit)</label>';host.appendChild(lab);
+  if(!t.trene.length&&t.note){
+    const old=document.createElement('div');old.className='calc-note';old.style.color='var(--txtm)';
+    old.textContent='Notă veche: '+t.note+' ';
+    if(!isShared(k)){const b=document.createElement('button');b.className='btn btn-s btn-sm';b.textContent='↻ Transformă în listă de trenuri';b.addEventListener('click',function(){convNote(k)});old.appendChild(b)}
+    host.appendChild(old);
+  }
+  host.appendChild(trEditor(t.trene,(t.segmente||[]).length,()=>{t.note=buildNote(t.trene);save()},()=>{fillTrHost(k,host);const h=document.querySelector('#tni_'+k+' .tn-item-hdr span:nth-child(2)');if(h)h.textContent=t.note||''}));
+}
+function convNote(k){
+  const t=TN[k];
+  const groups=String(t.note||'').replace(/(\d)\/(\d{3,})/g,'$1 / $2').split(/\s+\/\s*|\s*\/\s+/);
+  const tr=[];groups.forEach((g,gi)=>g.split(/\s+/).filter(x=>/^\d{3,6}(\/\d+)?$/.test(x)).forEach(n=>tr.push({nr:n,g:gi,pl:'',op:'',so:'',os:''})));
+  if(!tr.length)return;
+  t.trene=tr;t.note=buildNote(tr);save();renderEditorList();
+}
+
 // ── EDITOR TURNUS ──
 function openEditor(){renderEditorList();document.getElementById('editorOverlay').classList.add('open')}
 function closeEditor(){document.getElementById('editorOverlay').classList.remove('open');save();renderTags();renderTabs();renderTable()}
 let newSegs=[];
 function buildAddTnBox(){
   document.getElementById('addTnBox').innerHTML=`<div style="background:var(--surf);border:1px dashed var(--bord2);border-radius:9px;padding:12px;margin-bottom:12px">
-    <div style="font-family:Rajdhani,sans-serif;font-weight:600;letter-spacing:1.5px;color:var(--grn);text-transform:uppercase;margin-bottom:8px"><span id="addTnTitle">+ Adaugă Turnus Nou — ${ROLES[ROLE]}</span></div>
+    <div style="font-family:Rajdhani,sans-serif;font-weight:600;letter-spacing:1.5px;color:var(--grn);text-transform:uppercase;margin-bottom:8px"><span id="addTnTitle">+ Adaugă Turnus Nou — ${RL()}</span></div>
     <p style="font-size:.72rem;color:var(--txtm);margin-bottom:8px">Introdu prezentarea și ieșirea pentru fiecare segment. Orele, odihna și orele de noapte se calculează automat, pe segmente.</p>
     <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:8px">
       <div class="tn-field" style="width:80px"><label>Cod turnus</label><input id="nCode" placeholder="T13 / CO / CM"></div>
-      <div class="tn-field" style="flex:1;min-width:200px"><label>Notă / Trenuri</label><input id="nNote" placeholder="10245→10251"></div>
     </div>
     <div id="nSegsWrap"></div>
+    <div class="tn-field" style="margin-top:10px"><label>Trenuri (plecat / sosit) — în loc de descriere</label></div>
+    <div id="nTrWrap"></div>
     <div style="display:flex;gap:6px;margin-top:8px"><button class="btn btn-s btn-sm" onclick="addNewSeg()">+ Adaugă segment</button><button class="btn btn-g btn-sm" onclick="saveNewTN()">✓ Salvează turnus</button></div>
     <div id="nCalcPreview" class="calc-note"></div></div>`;
-  newSegs=[{prez:'',iesire:''},{prez:'',iesire:''}];renderNewSegs();
+  newSegs=[{prez:'',iesire:''},{prez:'',iesire:''}];newTr=[{nr:'',g:0,pl:'',op:'',so:'',os:''}];renderNewSegs();renderNewTr();
 }
 function renderNewSegs(){
   const wrap=document.getElementById('nSegsWrap');if(!wrap)return;wrap.innerHTML='';
@@ -580,27 +725,37 @@ function renderNewSegs(){
     div.innerHTML=`<span style="font-family:Rajdhani,sans-serif;font-size:.75rem;color:var(--acc);min-width:70px">Segment ${i+1}</span>
       <div class="tn-field"><label>Prezentare</label><input style="width:80px" value="${seg.prez}" placeholder="08:00" onchange="newSegs[${i}].prez=this.value;renderNewSegs()"></div>
       <div class="tn-field"><label>Ieșire</label><input style="width:80px" value="${seg.iesire}" placeholder="16:00" onchange="newSegs[${i}].iesire=this.value;renderNewSegs()"></div>
-      ${i>0?`<button class="btn btn-r btn-sm" onclick="newSegs.splice(${i},1);renderNewSegs()">✕</button>`:''}`;
+      ${i>0?`<button class="btn btn-r btn-sm" onclick="newSegs.splice(${i},1);renderNewSegs();renderNewTr()">✕</button>`:''}`;
     wrap.appendChild(div);
   });
   const pv=document.getElementById('nCalcPreview');if(pv){pv.style.color='var(--grn)';pv.textContent=calcTxt(calcTurnusAuto(newSegs.filter(s=>s.prez&&s.iesire)))}
 }
-function addNewSeg(){newSegs.push({prez:'',iesire:''});renderNewSegs()}
+function addNewSeg(){newSegs.push({prez:'',iesire:''});renderNewSegs();renderNewTr()}
 function saveNewTN(){
   const pv=document.getElementById('nCalcPreview');
   const num=normCode(document.getElementById('nCode').value);
   const segs=newSegs.filter(s=>s.prez&&s.iesire);
   if(!num){pv.style.color='var(--red)';pv.textContent='❌ Cod invalid! Ex: T13, CO, CM';return}
   if(!segs.length){pv.style.color='var(--red)';pv.textContent='❌ Adaugă cel puțin un segment!';return}
-  TN[num]={segmente:segs,note:document.getElementById('nNote').value};
+  const trn=newTr.map(t=>({nr:String(t.nr||'').trim(),g:+t.g||0,pl:(t.pl||'').trim(),op:normTm(t.op),so:(t.so||'').trim(),os:normTm(t.os)})).filter(t=>t.nr);
+  TN[num]={segmente:segs,trene:trn,note:buildNote(trn)};
   save();renderEditorList();renderTags();
-  document.getElementById('nCode').value='';document.getElementById('nNote').value='';
-  newSegs=[{prez:'',iesire:''},{prez:'',iesire:''}];renderNewSegs();
+  document.getElementById('nCode').value='';
+  newSegs=[{prez:'',iesire:''},{prez:'',iesire:''}];newTr=[{nr:'',g:0,pl:'',op:'',so:'',os:''}];renderNewSegs();renderNewTr();
   pv.style.color='var(--grn)';pv.textContent='✅ '+lbl(num)+' salvat!';
 }
 function renderEditorList(){
   const w=document.getElementById('tnList');w.innerHTML='';
-  if(!Object.keys(TN).length)w.innerHTML=`<div class="calc-note">Niciun turnus salvat pentru ${ROLES[ROLE]}.</div>`;
+  if(!Object.keys(TN).length)w.innerHTML=`<div class="calc-note">Niciun turnus salvat pentru ${RL()}.</div>`;
+  { const others=LOCS.filter(x=>normL(x)!==normL(LOC));
+    if(IS_ADMIN&&others.length){
+      const c=document.createElement('div');c.className='calc-note';c.style.cssText='margin-bottom:10px;color:var(--txtm)';
+      c.appendChild(document.createTextNode('Copiază turnusurile ('+ROLES[ROLE]+') din: '));
+      const s=document.createElement('select');s.className='fld';s.style.width='auto';
+      others.forEach(x=>{const o=document.createElement('option');o.value=x;o.textContent=x;s.appendChild(o)});c.appendChild(s);
+      const b=document.createElement('button');b.className='btn btn-s btn-sm';b.style.marginLeft='6px';b.textContent='Copiază aici';b.onclick=()=>copyTnFrom(s.value);c.appendChild(b);
+      w.insertBefore(c,w.firstChild);
+    } }
   Object.keys(TN).sort(keyCmp).forEach(k=>{
     const t=TN[k],div=document.createElement('div');div.className='tn-item';div.id='tni_'+k;
     let h=`<div class="tn-item-hdr"><span class="tn-num">${lbl(k)}</span><span style="font-size:.68rem;color:var(--txtm);flex:1">${t.note||''}</span><button class="btn btn-r btn-sm" onclick="delTN('${k}')">✕ Șterge</button></div>`;
@@ -611,10 +766,11 @@ function renderEditorList(){
         <div class="tn-field"><label>Ieșire</label><input value="${seg.iesire||''}" onchange="TN['${k}'].segmente[${i}].iesire=this.value;updateTNCalc('${k}');save()"></div></div></div>`;
     });
     h+=`<div class="seg-actions"><button class="btn btn-s btn-sm" onclick="addSegToTN('${k}')">+ Segment</button><button class="btn btn-r btn-sm" onclick="removeLastSeg('${k}')">- Segment</button></div>
-      <div class="tn-field" style="margin-top:6px"><label>Notă / Trenuri</label><input value="${t.note||''}" onchange="TN['${k}'].note=this.value;save()"></div>
+      <div class="tr-host" style="margin-top:8px"></div>
       <div class="calc-note" id="calc_${k}">${calcTxt(calcTurnusAuto(t.segmente||[]))}</div>`;
     div.innerHTML=h;
-    if(isShared(k)){div.querySelectorAll('input').forEach(i=>i.disabled=true);div.querySelectorAll('button').forEach(b=>b.remove());div.querySelector('.tn-num').textContent+=' 🔒'}
+    fillTrHost(k,div.querySelector('.tr-host'));
+    if(isShared(k)){div.querySelectorAll('input,select').forEach(i=>i.disabled=true);div.querySelectorAll('button').forEach(b=>b.remove());div.querySelector('.tn-num').textContent+=' 🔒'}
     w.appendChild(div);
   });
 }
@@ -629,7 +785,7 @@ function delTN(k){if(isShared(k))return;
 function resetTN(){
   const btn=document.getElementById('resetTNBtn');
   if(btn.dataset.confirm!=='1'){btn.dataset.confirm='1';btn.textContent='Confirmi resetarea?';setTimeout(()=>{btn.dataset.confirm='';btn.textContent='↺ Golește turnusurile din setul curent'},3000);return}
-  setTN(ghToken?{}:{...SHARED});save();renderEditorList();renderTags();showEditorMsg('Turnusurile pentru '+ROLES[ROLE]+' au fost golite.');
+  setTN(ghToken?{}:{...SHARED});save();renderEditorList();renderTags();showEditorMsg('Turnusurile pentru '+RL()+' au fost golite.');
 }
 function showEditorMsg(msg){const el=document.getElementById('editorMsg');el.textContent=msg;el.style.display='block';setTimeout(()=>el.style.display='none',3000)}
 
@@ -807,8 +963,8 @@ function splitBlocksStructured(rows){
 
 const SITE={o:'vladynitu1',r:'vladynitu1.github.io',b:'main'};
 const SHARED_PATH='data/turnusuri-partajate.json';
-function cleanTNS(){const o={};TNS[ROLE]=TN;Object.keys(ROLES).forEach(r=>{o[r]={};Object.keys(TNS[r]||{}).forEach(k=>{o[r][k]={segmente:TNS[r][k].segmente,note:TNS[r][k].note||''}})});return o}
-const anyTN=()=>Object.keys(ROLES).some(r=>Object.keys(TNS[r]||{}).length);
+function cleanTNS(){const o={};TNS[SK()]=TN;Object.keys(ROLES).forEach(r=>{o[r]={}});Object.keys(TNS).forEach(r=>{const set=TNS[r]||{};if(r.includes('|')&&!Object.keys(set).length)return;o[r]=o[r]||{};Object.keys(set).forEach(k=>{o[r][k]={segmente:set[k].segmente,note:set[k].note||'',trene:set[k].trene||[]}})});return o}
+const anyTN=()=>Object.keys(TNS).some(r=>Object.keys(TNS[r]||{}).length);
 function schedulePublish(){
   if(!ghToken||!anyTN())return;
   const j=JSON.stringify(cleanTNS());
@@ -818,7 +974,7 @@ function schedulePublish(){
 async function loadShared(){
   const sh=await ghRaw(SHARED_PATH);
   if(sh&&(sh.TNS||sh.TN)){
-    SHAREDS=sh.TNS||{mecanici:sh.TN};SHARED=SHAREDS[ROLE]||{};mergeShared();renderTags();
+    SHAREDS=sh.TNS||{mecanici:sh.TN};SHARED=SHAREDS[SK()]||{};mergeLocs(sh.LOCS);Object.keys(SHAREDS).forEach(k=>{const i=k.indexOf('|');if(i>0)mergeLocs([k.slice(i+1)])});mergeShared();renderTags();
     if(document.getElementById('editorOverlay').classList.contains('open'))renderEditorList();
   }
 }
@@ -830,7 +986,7 @@ async function publishSharedTN(){
   try{
     let sha;const g=await fetch(u+'?ref='+SITE.b+'&_='+Date.now(),{headers:ghHeaders()});
     if(g.ok){const gj=await g.json();sha=gj.sha;try{if(JSON.stringify(JSON.parse(b64Dec(gj.content)).TNS)===JSON.stringify(all)){setSyncStatus('ok','Turnusuri publicate');return}}catch(e){}}else if(g.status!==404){setSyncStatus('err','Publicare turnusuri: eroare '+g.status);return}
-    const body={message:'Turnusuri partajate',branch:SITE.b,content:b64Enc(JSON.stringify({TN:clean,TNS:all,updated:new Date().toISOString()}))};
+    const body={message:'Turnusuri partajate',branch:SITE.b,content:b64Enc(JSON.stringify({TN:clean,TNS:all,LOCS:LOCS,updated:new Date().toISOString()}))};
     if(sha)body.sha=sha;
     const r=await fetch(u,{method:'PUT',headers:ghHeaders(),body:JSON.stringify(body)});
     setSyncStatus(r.ok?'ok':'err',r.ok?'Turnusuri publicate':'Publicare turnusuri: eroare '+r.status);
@@ -919,10 +1075,13 @@ function preiaOre(){
   try{localStorage.setItem('pontaj_nume',v)}catch(e){}
   preiaNume(v);
 }
+// numele cu care s-a logat persoana pe site (același ca la cardul „Azi / Mâine / Poimâine” din index)
+function memberNameP(){try{const m=JSON.parse(localStorage.getItem('emx_member')||sessionStorage.getItem('emx_member')||'null');return m&&m.n?String(m.n):''}catch(e){return ''}}
 let PREIA_DOCS=[];
+const docsLoc=key=>EMXLuni.filter(PREIA_DOCS,key); // caută în toate fișele lunii (ex. „Decembrie” e comună București + Brașov)
 async function openPreia(){
   document.getElementById('preiaLuna').value=curM+1;
-  let nm='';try{nm=localStorage.getItem('pontaj_nume')||(JSON.parse(localStorage.getItem('pontaj_names')||'[]')[0])||''}catch(e){}
+  let nm='';try{nm=memberNameP()||localStorage.getItem('pontaj_nume')||(JSON.parse(localStorage.getItem('pontaj_names')||'[]')[0])||''}catch(e){}
   document.getElementById('preiaNume').value=nm;
   document.getElementById('preiaOverlay').classList.add('open');
   document.getElementById('preiaDocs').textContent='Se încarcă...';
@@ -944,37 +1103,83 @@ function fillPreiaLuni(){
 function onPreiaLuna(){
   const ls=document.getElementById('preiaLunaFisa'),info=document.getElementById('preiaDocs'),hint=document.getElementById('preiaHint');
   const key=parseInt(ls.value,10);
-  const docs=EMXLuni.filter(PREIA_DOCS,key);
+  const docs=docsLoc(key);
   info.textContent=docs.length?docs.length+(docs.length===1?' fișă: ':' fișe: ')+docs.map(d=>d.filename.replace(/\.pdf$/i,'')).join(' · '):'Nu există fișe pentru '+EMXLuni.labelOf(key);
   document.getElementById('preiaLuna').value=(key%12)+1;
   const y=Math.floor(key/12);
   hint.textContent=y!==curYear?'⚠ Fișele sunt din '+y+', dar pontajul deschis e pe '+curYear+' — schimbă anul sus dacă e nevoie.':'';
 }
 function closePreia(){document.getElementById('preiaOverlay').classList.remove('open')}
+// punctul de lucru scris în numele fișei („Decembrie cluj.pdf”), sau null dacă fișa nu are unul în nume
+function fileLocExplicit(fn){const n=normL(fn);let best=null;LOCS.forEach(l=>{if(normL(l)&&n.includes(normL(l))&&(!best||l.length>best.length))best=l});return best}
+// Alege singur setul de turnusuri (punctul de lucru) potrivit persoanei găsite în fișă: publicate de admin + locale (cele locale au prioritate la același cod).
+function allScopeSets(){
+  TNS[SK()]=TN;
+  const keys=new Set([...Object.keys(SHAREDS||{}),...Object.keys(TNS)]),m={};
+  keys.forEach(k=>{
+    if(k!==ROLE&&!k.startsWith(ROLE+'|'))return;
+    const set={...((SHAREDS||{})[k]||{}),...(IS_ADMIN?(TNS[k]||{}):(TNS[ROLE]||{}))}; // vizitator: turnusurile lui locale se aplică peste orice punct
+    if(Object.keys(set).length)m[k]=set;
+  });
+  return m;
+}
+function pickPreiaSet(b,filename,luna){
+  const n=new Date(curYear,luna,0).getDate(),cells={};
+  for(let d=1;d<=n;d++)cells[d]=trainsOf(b.dayCodes[d]);
+  const loc=fileLocExplicit(filename),all=allScopeSets();
+  let keys=Object.keys(all);
+  if(loc)keys=keys.filter(k=>k===SKof(ROLE,loc));
+  keys.sort((x,y)=>x===ROLE?-1:y===ROLE?1:x<y?-1:1);
+  const mine=TN;let best=null,bs=-1;
+  keys.forEach(k=>{
+    TN=all[k];let sc=0;try{sc=solveCells(cells,n).res.length}catch(e){}
+    if(sc>bs){bs=sc;best={key:k,set:all[k],score:sc}}
+  });
+  TN=mine;return best;
+}
+// Potrivirea numelui — la fel ca la cardul din index: nume identic; sau fișa are numele mai scurt (ex. „NITU IONUT”, iar tu ai
+// „Nitu Ionut Vladut”: același nume de familie + toate cuvintele din fișă se regăsesc la tine); sau fișa are numele mai lung.
+const toksP=s=>normS(s).replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean);
+function findPersonP(all,name){
+  const mt=toksP(name);if(!mt.length)return[];
+  const key=mt.slice().sort().join(' ');
+  let hits=all.filter(t=>toksP(t.b.name).sort().join(' ')===key);
+  if(!hits.length&&mt.length>=2){
+    const sh=all.filter(t=>{const bt=toksP(t.b.name);return bt.length>=2&&bt[0]===mt[0]&&bt.every(x=>mt.includes(x))});
+    let best=0;sh.forEach(t=>{best=Math.max(best,toksP(t.b.name).length)});
+    hits=sh.filter(t=>toksP(t.b.name).length===best);
+  }
+  if(!hits.length&&mt.length>=2)hits=all.filter(t=>{const bt=toksP(t.b.name);return mt.every(x=>bt.includes(x))});
+  return hits;
+}
 async function preiaNume(name){
   const luna=parseInt(document.getElementById('preiaLuna').value);
   const key=parseInt(document.getElementById('preiaLunaFisa').value,10);
-  const docs=EMXLuni.filter(PREIA_DOCS,key),lbl=EMXLuni.labelOf(key);
+  const docs=docsLoc(key),lbl=EMXLuni.labelOf(key);
   if(!docs.length){alert('Nu există fișe pentru '+lbl+'!');return}
   if(!luna||luna<1||luna>12){alert('Luna invalidă!');return}
   setPreiaStatus('⏳ Caut în '+docs.length+(docs.length===1?' fișă':' fișe')+' din '+lbl+'...','var(--yel)');
   const q=normS(name).split(' ');
   const datas=await Promise.all(docs.map(d=>ghRaw('data/'+d._cat+'/'+d.id+'.json').then(x=>({d,x})).catch(()=>({d,x:null}))));
-  const found=[];let unread=0;
+  const found0=[];let unread=0;
   datas.forEach(({d,x})=>{
     if(!x||!x.rows){unread++;return}
-    splitBlocksStructured(x.rows).filter(b=>{const w=normS(b.name).split(' ');return q.every(t=>w.includes(t))}).forEach(b=>found.push({b,doc:d}));
+    splitBlocksStructured(x.rows).forEach(b=>found0.push({b,doc:d}));
   });
+  const found=findPersonP(found0,name);
   if(!found.length){setPreiaStatus('❌ Nu găsesc numele "'+name+'" în cele '+docs.length+(docs.length===1?' fișă':' fișe')+' din '+lbl+':\n'+docs.map(d=>'• '+d.filename).join('\n')+(unread?'\n⚠ '+unread+' fișe nu au putut fi citite.':''),'var(--red)');return}
   found.sort((a,b)=>Math.abs(normS(a.b.name).length-normS(name).length)-Math.abs(normS(b.b.name).length-normS(name).length));
   const c0=found[0].b;
-  if(!ghToken&&!Object.keys(SHARED).length)await loadShared();
+  if(!Object.keys(SHAREDS||{}).length)await loadShared();
+  const chosen=pickPreiaSet(c0,found[0].doc.filename,luna);
+  if(IS_ADMIN&&chosen){const loc=chosen.key.includes('|')?chosen.key.split('|')[1]:DEF_LOC;if(normL(loc)!==normL(LOC))switchScope(ROLE,loc)}
   const saved=TN;
-  if(!ghToken)TN={...SHARED,...TN};
+  if(chosen)TN={...chosen.set};else if(!ghToken)TN={...SHARED,...TN};
   const nUsed=Object.keys(TN).length;
-  if(!nUsed){TN=saved;setPreiaStatus('❌ Nu există turnusuri pentru '+ROLES[ROLE]+'. Adaugă-le din ⚙ Turnus-uri sau alege alt rol de mai sus.','var(--red)');return}
+  if(!nUsed){TN=saved;setPreiaStatus('❌ Nu există turnusuri pentru '+RL()+'. Adaugă-le din ⚙ Turnus-uri sau alege alt rol de mai sus.','var(--red)');return}
   let r;try{r=importBlock(c0,luna,()=>{TN=saved})}finally{TN=saved}
-  let msg=`✅ ${c0.name} (${found[0].doc.filename.replace(/\.pdf$/i,'')}): ${r.ok} turnusuri puse în ${MO[luna-1]} ${curYear}.\nℹ Turnusuri folosite — ${ROLES[ROLE]}: ${nUsed} (${ghToken?'ale tale':'publicate de administrator + ale tale; la același cod se folosește al tău'}).`;
+  const usedLbl=chosen?ROLES[ROLE]+' · '+(chosen.key.includes('|')?chosen.key.split('|')[1]:DEF_LOC):RL();
+  let msg=`✅ ${c0.name} (${found[0].doc.filename.replace(/\.pdf$/i,'')}): ${r.ok} turnusuri puse în ${MO[luna-1]} ${curYear}.\nℹ Turnusuri folosite — ${usedLbl}: ${nUsed} (${ghToken?'ale tale':'publicate de administrator + ale tale; la același cod se folosește al tău'}).`;
   if(found.length>1)msg+=`\nℹ Am mai găsit și: ${found.slice(1).map(x=>x.b.name+' ('+x.doc.filename.replace(/\.pdf$/i,'')+')').join(', ')}`;
   if(unread)msg+=`\n⚠ ${unread} fișe din lună nu au putut fi citite.`;
   msg+='\n\nCitit din fișă:\n'+r.lines.join('\n');
