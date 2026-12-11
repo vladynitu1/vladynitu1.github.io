@@ -336,9 +336,14 @@ function dayRangeLabelA(block, day, code, oi, A){
   const isAnn = (d, i) => !!(ann && ann[d] && ann[d][i]);
   if(isAnn(day, oi)) return String(day);
   const norm = c => (c||'').toLowerCase();
-  const has = d => (block.dayCodes[d] || []).some((c, i) => norm(c) === norm(code) && !isAnn(d, i));
-  if(has(day+1)) return day + '/' + (day+1);
-  if(has(day-1)) return (day-1) + '/' + day;
+  // Tren de noapte = ultimul cod al zilei X și primul cod al zilei X+1 (pleacă seara, ajunge după miezul nopții).
+  // Dacă doar se repetă aceleași trenuri în două zile la rând (ex. 25 și 26), sunt ture separate, nu un singur tren.
+  const nums = d => { const r = []; (block.dayCodes[d] || []).forEach((c, i) => { if(/\d/.test(c)) r.push({ c: norm(c), i }); }); return r; };
+  const cur = nums(day), nx = nums(day + 1), pv = nums(day - 1), k = norm(code);
+  const isNext = cur.length && cur[cur.length-1].c === k && nx.length && nx[0].c === k && !isAnn(day+1, nx[0].i);
+  const isPrev = cur.length && cur[0].c === k && pv.length && pv[pv.length-1].c === k && !isAnn(day-1, pv[pv.length-1].i);
+  if(isNext) return day + '/' + (day+1);
+  if(isPrev) return (day-1) + '/' + day;
   return String(day);
 }
 
