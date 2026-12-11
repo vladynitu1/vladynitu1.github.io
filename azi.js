@@ -208,7 +208,7 @@ function splitBlocksStructured(rows){
       });
     }
 
-    return { id: idx, name, role, dayCodes, text: allText };
+    return { id: idx, name, role, dayCodes, days: colDay.slice(), text: allText };
   }).filter(b => b.text.trim().length > 0);
 }
 
@@ -297,6 +297,38 @@ function solveTurnusuri(cells, n, defs){
   return best || { res: [], unid: [] };
 }
 // ann[zi][indexul tokenului în dayCodes] = { k: turnus, prez?, rem? }
+
+/* ---- Unește aceeași persoană din mai multe fișe ale aceleiași luni (ex. „01-12 Decembrie” + „13-31 Decembrie”) ----
+   Fiecare zi se ia din fișa cea mai nouă care o acoperă (coloana zilei există în antet); zilele acoperite doar de fișa
+   veche rămân de acolo. Rezultatul e un singur program 1-31 pentru persoană. */
+function mergePersonBlocks(list){
+  const out = [], groups = {}, order = [];
+  list.forEach(t => {
+    const nm = t.block.name || '';
+    if(/^Bloc \d+/.test(nm) || !Array.isArray(t.block.days)){ out.push({ pos: order.length, t }); order.push(1); return; }
+    const toks = normalize(nm).replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
+    const key = t.cat + '|' + t.block.role + '|' + toks;
+    if(!groups[key]){ groups[key] = { pos: order.length, items: [] }; order.push(1); }
+    groups[key].items.push(t);
+  });
+  Object.keys(groups).forEach(k => {
+    const g = groups[k], its = g.items;
+    const ids = new Set(its.map(x => x.doc.id));
+    if(its.length < 2 || ids.size !== its.length){ its.forEach(t => out.push({ pos: g.pos, t })); return; }
+    its.sort((a, b) => (new Date(b.doc.uploadedAt) || 0) - (new Date(a.doc.uploadedAt) || 0));   // cea mai nouă întâi
+    const dayCodes = {};
+    for(let d = 1; d <= 31; d++){
+      dayCodes[d] = [];
+      for(const t of its){ if(t.block.days.indexOf(d) >= 0){ dayCodes[d] = (t.block.dayCodes[d] || []).slice(); break; } }
+    }
+    const newest = its[0];
+    const block = Object.assign({}, newest.block, { dayCodes, merged: true });
+    out.push({ pos: g.pos, t: { block, cat: newest.cat, doc: newest.doc, docs: its.map(x => x.doc) } });
+  });
+  out.sort((a, b) => a.pos - b.pos);
+  return out.map(x => x.t);
+}
+
 function buildAnnotation(block, set){
   const defs = turnusDefs(set); if(!defs.length) return null;
   const cells = [];
@@ -415,7 +447,7 @@ function dayRangeLabelA(block, day, code, oi, A){
           splitBlocksStructured(rows).forEach(function(b){ all.push({ block:b, cat:cat, doc:docs[i] }); });
         }
       }
-      return { all:all, docs:docsFound };
+      return { all:mergePersonBlocks(all), docs:docsFound };
     })());
   }
 

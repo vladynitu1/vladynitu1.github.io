@@ -736,7 +736,7 @@ function splitBlocksStructured(rows){
       });
     }
 
-    return { id: idx, name, role, dayCodes, text: allText };
+    return { id: idx, name, role, dayCodes, days: colDay.slice(), text: allText };
   }).filter(b => b.text.trim().length > 0);
 }
 
@@ -1102,12 +1102,12 @@ async function runCrossSearch(){
   holder.innerHTML = '<div class="empty">Se caută în fișele din ' + escapeHtml(EMXLuni.labelOf(activeMonthKey())) + '...</div>';
 
   const results = [];
-  for(const cat of Object.keys(CATS)){
-    const docs = docsForMonth(cat);
-    for(const d of docs){
-      const blocks = await getBlocksForDoc(cat, d.id);
+  {
+    const tagged = await getAllTaggedBlocks();
+    for(const tg of tagged){
+      const b = tg.block, d = tg.doc, cat = tg.cat;
       const sets = await loadTurnusSets(docYear(d));
-      blocks.forEach(b=>{
+      [b].forEach(b=>{
         const codes = b.dayCodes[day] || [];
         const oi = codes.findIndex(c => c.toLowerCase() === code || c.toLowerCase().includes(code));
         if(oi >= 0){
@@ -1168,12 +1168,44 @@ async function getAllTaggedBlocks(){
       blocks.forEach(b => out.push({ block: b, cat, doc: d }));
     }
   }
-  return out;
+  return mergePersonBlocks(out);
 }
 
 // ---- Prezentare / Remizare din turnusuri (separat pe rol) ----
 // Seturile de turnusuri vin din Fișa Pontaj: data/turnusuri-partajate.json (public) iar, dacă ești conectat
 // cu token, din turnusurile tale salvate (repo Vlad / turnusuri.json) — acestea au prioritate.
+
+/* ---- Unește aceeași persoană din mai multe fișe ale aceleiași luni (ex. „01-12 Decembrie” + „13-31 Decembrie”) ----
+   Fiecare zi se ia din fișa cea mai nouă care o acoperă (coloana zilei există în antet); zilele acoperite doar de fișa
+   veche rămân de acolo. Rezultatul e un singur program 1-31 pentru persoană. */
+function mergePersonBlocks(list){
+  const out = [], groups = {}, order = [];
+  list.forEach(t => {
+    const nm = t.block.name || '';
+    if(/^Bloc \d+/.test(nm) || !Array.isArray(t.block.days)){ out.push({ pos: order.length, t }); order.push(1); return; }
+    const toks = normalize(nm).replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
+    const key = t.cat + '|' + t.block.role + '|' + toks;
+    if(!groups[key]){ groups[key] = { pos: order.length, items: [] }; order.push(1); }
+    groups[key].items.push(t);
+  });
+  Object.keys(groups).forEach(k => {
+    const g = groups[k], its = g.items;
+    const ids = new Set(its.map(x => x.doc.id));
+    if(its.length < 2 || ids.size !== its.length){ its.forEach(t => out.push({ pos: g.pos, t })); return; }
+    its.sort((a, b) => (new Date(b.doc.uploadedAt) || 0) - (new Date(a.doc.uploadedAt) || 0));   // cea mai nouă întâi
+    const dayCodes = {};
+    for(let d = 1; d <= 31; d++){
+      dayCodes[d] = [];
+      for(const t of its){ if(t.block.days.indexOf(d) >= 0){ dayCodes[d] = (t.block.dayCodes[d] || []).slice(); break; } }
+    }
+    const newest = its[0];
+    const block = Object.assign({}, newest.block, { dayCodes, merged: true });
+    out.push({ pos: g.pos, t: { block, cat: newest.cat, doc: newest.doc, docs: its.map(x => x.doc) } });
+  });
+  out.sort((a, b) => a.pos - b.pos);
+  return out.map(x => x.t);
+}
+
 const TRAIN_RE = /^\d{3,6}(\/\d+)?$/;
 function normTok(s){ return String(s||'').replace(/\s*\*+\s*$/,'').trim(); }
 function roleKey(role){
