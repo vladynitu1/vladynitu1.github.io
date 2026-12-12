@@ -309,6 +309,131 @@
     return { TN: turnusuri, warn, dbg, stations: stations.map(s => s.name) };
   }
 
+
+  /* ═════ FORMAT NOU: coloane = zile ═════
+   *  - sus: pe coloane, orele de prezentare/remizare și de sosire/plecare tren, pe stații
+   *  - jos: tabelul PREZENTARE / IEȘIRE / SCHIMB / REMIZARE / … / ORE ODIHNA (dormitorul = „O” verde, scris și jos)
+   *  - linie verticală CONTINUĂ între coloane = turnusul se termină; ÎNTRERUPTĂ = continuă în coloana următoare
+   *  - „L” = zi liberă (nu e turnus)
+   *  - segmentele (prezentare → remizare) se iau din tabelul de jos; trenurile din rândurile „Ora sosire/plecare tren”
+   */
+  function stationFromLabel(t) {
+    const q = sq(t);
+    if (/baneasa|grivita/.test(q)) return 'Baneasa';
+    if (/tria[jl]/.test(q)) return 'Brasov Triaj';
+    if (/ploiesti/.test(q)) return 'Ploiesti Vest';
+    if (/bucur/.test(q)) return 'Bucuresti Nord';
+    if (/brasov/.test(q)) return 'Brasov';
+    if (/cluj/.test(q)) return 'Cluj Napoca';
+    return '';
+  }
+  const ROW_LABELS = /^(timpodihna|oraprezentareremizare|orasosireplecaretren|denumireastatiei|prezentare|iesirepc|schimbstatie|intrarepc|remizare|totalore|scml|tcel|oreregie|oreasteptare|oreodihna|intocmit)$/;
+
+  /* fracția rândurilor de pixeli care au un pixel întunecat (x-1..x+1) pe verticală: ~1 = linie continuă, ~0.4–0.8 = întreruptă */
+  function darkFrac(img, x, y0, y1) {
+    let c = 0, n = 0;
+    for (let y = y0; y <= y1; y++) {
+      n++;
+      for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= img.width) continue; const [r, g, b] = px(img, xx, y); if (r < 200 && g < 200 && b < 200) { c++; break; } }
+    }
+    return n ? c / n : 0;
+  }
+
+  function parseCols(rawTokens, img, opt) {
+    opt = opt || {};
+    const warn = [], dbg = [];
+    const toks = normTokens(mergeFragments(rawTokens)), W = img.width, H = img.height;
+    const words = toks.filter(t => t.k === 'word');
+    const rowOf = key => words.filter(w => sq(w.t) === key).sort((a, b) => a.y - b.y);
+    const sosireRows = rowOf('orasosireplecaretren').filter(w => w.x < 0.3 * W);
+    const wPrez = rowOf('prezentare')[0], wRem = rowOf('remizare')[0], wOdih = rowOf('oreodihna')[0], wDen = rowOf('denumireastatiei')[0];
+    if (!wPrez || !wRem || sosireRows.length < 3) return { skip: true, notNew: true, warn };
+    const rs = (wRem.y - wPrez.y) / 4;
+    if (!(rs > 4)) return { err: 'Tabelul din josul schemei (PREZENTARE … REMIZARE) are o poziție neașteptată.', warn };
+    const yDay = wPrez.y - rs;
+
+    // marginea dreaptă a coloanei din stânga (etichete)
+    let leftEdge = 0;
+    words.forEach(w => { if (w.x < 0.3 * W && w.y < (wOdih ? wOdih.y : wRem.y) + rs && (ROW_LABELS.test(sq(w.t)) || /^\d{1,3},\d$/.test(w.t) || (stationFromLabel(w.t) && w.y > (wDen ? wDen.y : 0) && w.y < yDay))) leftEdge = Math.max(leftEdge, w.x + w.w / 2); });
+    if (!leftEdge) return { err: 'Nu găsesc coloana cu numele stațiilor.', warn };
+    const x0 = leftEdge + 3;
+    const yChart0 = (wDen ? wDen.y : 0) + rs, yChart1 = yDay - rs * 0.6;
+
+    // stațiile (etichetele din stânga)
+    const stations = words.filter(w => w.x + w.w / 2 <= leftEdge + 2 && w.y > yChart0 - rs && w.y < yDay).map(w => ({ name: stationFromLabel(w.t), y: w.y })).filter(s => s.name).sort((a, b) => a.y - b.y);
+    if (stations.length < 2) return { err: 'Nu recunosc stațiile din coloana din stânga (am găsit ' + stations.length + ').', warn };
+    const stOf = y => stations.reduce((b, s) => Math.abs(s.y - y) < Math.abs(b.y - y) ? s : b, stations[0]).name;
+
+    // zilele (numerele de coloană) și liniile dintre ele
+    const days = words.filter(w => /^\d{1,2}$/.test(w.t) && Math.abs(w.y - yDay) < 0.6 * rs && w.x > x0).sort((a, b) => a.x - b.x);
+    if (!days.length) return { err: 'Nu găsesc numerele coloanelor (zilele) deasupra tabelului.', warn };
+    const bounds = [];   // {x, dashed}
+    for (let i = 0; i + 1 < days.length; i++) {
+      const a = Math.round(days[i].x + 3), b = Math.round(days[i + 1].x - 3);
+      let best = -1, bx = (a + b) / 2;
+      for (let x = a; x <= b; x++) {
+        const f = darkFrac(img, x, Math.round(yChart0), Math.round(yChart1));
+        if (f > best) { best = f; bx = x; }
+      }
+      bounds.push({ x: bx, f: best, dashed: best < 0.9 });
+    }
+    dbg.push('coloane: ' + days.map(d => d.t).join(',') + ' · linii: ' + bounds.map((b, i) => days[i].t + '|' + days[i + 1].t + (b.dashed ? ' ┆' : ' │') + ' (' + b.f.toFixed(2) + ')').join('  '));
+
+    // grupuri = coloane legate prin linie întreruptă
+    const groups = []; let cur = null;
+    days.forEach((d, i) => { if (!cur || !bounds[i - 1].dashed) { cur = { c0: i, c1: i }; groups.push(cur); } else cur.c1 = i; });
+    groups.forEach(g => { g.L = g.c0 === 0 ? x0 : bounds[g.c0 - 1].x; g.R = g.c1 === days.length - 1 ? W : bounds[g.c1].x; });
+
+    const timeIn = (arr, yy) => arr.filter(t => t.k === 'time' && Math.abs(t.y - yy) < 0.45 * rs && t.x - t.w / 2 > x0);
+    const prez = timeIn(toks, wPrez.y).sort((a, b) => a.x - b.x), rem = timeIn(toks, wRem.y).sort((a, b) => a.x - b.x);
+    const odih = wOdih ? timeIn(toks, wOdih.y).sort((a, b) => a.x - b.x) : [];
+    // ore de tren: doar rândurile „Ora sosire/plecare tren”
+    const tt = toks.filter(t => t.k === 'time' && t.x - t.w / 2 > x0 && t.y > yChart0 - rs && t.y < yChart1 + rs * 0.3).map(t => {
+      const r = sosireRows.reduce((b, s) => Math.abs(s.y - t.y) < Math.abs(b.y - t.y) ? s : b, sosireRows[0]);
+      return Math.abs(r.y - t.y) <= 0.4 * rs ? { ...t, st: stOf(t.y) } : null;
+    }).filter(Boolean);
+    const labsAll = toks.filter(t => t.y > yChart0 && t.y < yChart1 + rs * 0.3 && t.x - t.w / 2 > x0 && (t.k === 'train' || (t.k === 'word' && t.n === 'regie'))).map(t => ({ ...t, t: t.k === 'word' ? 'R' : t.t })).sort((a, b) => a.x - b.x);
+
+    const turnusuri = {}; let n = 0; const start = opt.start || 1;
+    groups.forEach(g => {
+      const P = prez.filter(t => t.x >= g.L && t.x < g.R), R = rem.filter(t => t.x >= g.L && t.x < g.R);
+      const colTxt = days.slice(g.c0, g.c1 + 1).map(d => d.t).join('+');
+      if (!P.length && !R.length) { dbg.push('coloanele ' + colTxt + ': zi liberă (L) — sar'); return; }
+      if (P.length !== R.length) warn.push('Coloanele ' + colTxt + ': ' + P.length + ' prezentări dar ' + R.length + ' remizări — verifică');
+      const ns = Math.min(P.length, R.length), S = [];
+      for (let i = 0; i < ns; i++) S.push({ prez: P[i].t, iesire: R[i].t });
+      if (!S.length) return;
+      const code = String(start + n++);
+      const base = [0]; for (let k = 1; k < S.length; k++) base[k] = base[k - 1] + (circ(S[k].prez, S[k - 1].prez) || 1440);
+      let lastK = 0;
+      const vs = tt.filter(t => t.x >= g.L && t.x < g.R).sort((a, b) => a.x - b.x).map(t => {
+        const ks = []; for (let k = 0; k < S.length; k++) if (inWin(t.t, S[k].prez, S[k].iesire)) ks.push(k);
+        if (!ks.length) { warn.push('Turnus ' + code + ': ora ' + t.t + ' (' + t.st + ') nu cade în niciun segment — o ignor'); return null; }
+        const k = ks.find(q => q >= lastK), kk = k === undefined ? ks[0] : k; lastK = Math.max(lastK, kk);
+        return { ...t, k: kk, off: base[kk] + circ(t.t, S[kk].prez) };
+      }).filter(Boolean).sort((a, b) => a.off - b.off || a.x - b.x);
+      const labs = labsAll.filter(t => t.x >= g.L && t.x < g.R);
+      if (vs.length % 2) warn.push('Turnus ' + code + ': număr impar de ore de tren (' + vs.length + ') — verifică');
+      const trene = [];
+      for (let i = 0; i + 1 < vs.length; i += 2) {
+        const a = vs[i], b = vs[i + 1];
+        trene.push({ nr: labs[trene.length] ? labs[trene.length].t : '?', g: a.k, pl: a.st, op: a.t, so: b.st, os: b.t });
+      }
+      if (labs.length !== trene.length) warn.push('Turnus ' + code + ': ' + labs.length + ' numere de tren pe schemă dar ' + trene.length + ' tronsoane citite — verifică');
+      // verificare: orele de odihnă scrise jos trebuie să fie dormitoare (remizare → prezentare următoare) din turnus
+      const gaps = []; for (let k = 1; k < S.length; k++) gaps.push(circ(S[k].prez, S[k - 1].iesire));
+      odih.filter(t => t.x >= g.L && t.x < g.R).forEach(o => { if (!gaps.some(gp => gp === mins(o.t))) warn.push('Turnus ' + code + ': odihna ' + o.t + ' scrisă jos nu corespunde niciunui dormitor dintre segmente — verifică segmentele'); });
+      const gg = {}; trene.forEach(t => (gg[t.g] = gg[t.g] || []).push(t.nr));
+      const note = Object.keys(gg).map(Number).sort((a, b) => a - b).map(k => gg[k].join(' ')).join(' / ');
+      turnusuri[code] = { segmente: S, trene: trene, note: note };
+      dbg.push('T' + code + ' (coloanele ' + colTxt + '): ' + S.map(s => s.prez + '–' + s.iesire).join(' | ') + ' · ' + trene.length + ' trenuri: ' + note);
+    });
+    if (!Object.keys(turnusuri).length) return { err: 'Nu am găsit niciun turnus în tabel (nicio prezentare/remizare).', warn, dbg };
+    return { TN: turnusuri, warn, dbg, stations: stations.map(s => s.name) };
+  }
+
+  const parseAny = (raw, img, opt) => { const r = parseCols(raw, img, opt); return r.notNew ? parse(raw, img, opt) : r; };
+
   /* ───── încărcare PDF / imagine în browser ───── */
   function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Nu pot încărca ' + src)); document.head.appendChild(s); }); }
 
@@ -387,11 +512,11 @@
     const all = { TN: {}, warn: [], dbg: [] }; let next = opt && opt.start || 1, used = 0;
     for (let i = 0; i < pages.length; i++) {
       const pg = pages[i];
-      let r = parse(pg.raw, pg.img, { start: next });
+      let r = parseAny(pg.raw, pg.img, { start: next });
       if (r.needOcr) {
         try {
           const extra = await ocrStations(pg.img, r.ocr, onStatus);
-          r = parse(pg.raw.concat(extra), pg.img, { start: next, noOcr: true });
+          r = parseAny(pg.raw.concat(extra), pg.img, { start: next, noOcr: true });
           if (r.err && !r.skip) r.warn = (r.warn || []).concat('Text citit în coloana stațiilor: ' + (extra.map(e => e.t).join(' ') || '(nimic)'));
         } catch (e) { r.warn = (r.warn || []).concat('OCR stații eșuat: ' + e.message); }
       }
@@ -408,6 +533,6 @@
     return all;
   }
 
-  root.TNImport = { parse: parse, fromFile: fromFile, _t: { normTokens, findTriangles, verticalBorders } };
+  root.TNImport = { parse: parseAny, parseOld: parse, parseCols: parseCols, fromFile: fromFile, _t: { normTokens, findTriangles, verticalBorders } };
   if (typeof module !== 'undefined') module.exports = root.TNImport;
 })(typeof window !== 'undefined' ? window : globalThis);
