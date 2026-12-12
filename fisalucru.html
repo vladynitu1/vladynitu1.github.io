@@ -1517,7 +1517,11 @@ async function runTeamSearch(){
       }).join('');
       const noTn = (m.ann && m.ann.unid.includes(day)) ? '<div class="hint" style="margin-top:10px;">Ziua ' + day + ' nu se potrivește cu niciun turnus salvat pentru acest rol — fără Prezentare/Remizare.</div>' : '';
 
-      return '<div class="person-card">' + header + groupsHtml + noTn + '</div>';
+      // Navetă: apare doar dacă e încărcată pentru ziua respectivă
+      let nvTop = null, nvBot = null;
+      codes.forEach(({oi})=>{ const a = m.ann && m.ann.ann && m.ann.ann[day] && m.ann.ann[day][oi]; if(a && a.navS && !nvTop) nvTop = a.navS; if(a && a.navE) nvBot = a.navE; });
+
+      return '<div class="person-card">' + header + navBoxHtml(nvTop, 'dus') + groupsHtml + navBoxHtml(nvBot, 'intors') + noTn + '</div>';
     }).join('');
   } else {
     holder.innerHTML = matches.map(m=>{
