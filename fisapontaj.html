@@ -786,6 +786,14 @@ function renderEditorList(){
     });
     h+=`<div class="seg-actions"><button class="btn btn-s btn-sm" onclick="addSegToTN('${k}')">+ Segment</button><button class="btn btn-r btn-sm" onclick="removeLastSeg('${k}')">- Segment</button></div>
       <div class="tr-host" style="margin-top:8px"></div>
+      <div class="seg-block" style="margin-top:8px"><h5>🚆 Navetă Ploiești ⇄ București</h5><div class="fields-row">
+        <div class="tn-field"><label>Dus: tren</label><input style="width:80px" value="${navEsc((t.navS||{}).n)}" placeholder="nr tren" onchange="setNav('${k}','navS','n',this.value)"></div>
+        <div class="tn-field"><label>Plecare Ploiești</label><input style="width:80px" value="${navEsc((t.navS||{}).o)}" placeholder="HH:MM" onchange="setNav('${k}','navS','o',this.value)"></div>
+        <div class="tn-field"><label>Sosire București</label><input style="width:80px" value="${navEsc((t.navS||{}).s)}" placeholder="HH:MM" onchange="setNav('${k}','navS','s',this.value)"></div></div>
+        <div class="fields-row" style="margin-top:6px">
+        <div class="tn-field"><label>Întors: tren</label><input style="width:80px" value="${navEsc((t.navE||{}).n)}" placeholder="nr tren" onchange="setNav('${k}','navE','n',this.value)"></div>
+        <div class="tn-field"><label>Plecare București</label><input style="width:80px" value="${navEsc((t.navE||{}).o)}" placeholder="HH:MM" onchange="setNav('${k}','navE','o',this.value)"></div>
+        <div class="tn-field"><label>Sosire Ploiești</label><input style="width:80px" value="${navEsc((t.navE||{}).s)}" placeholder="HH:MM" onchange="setNav('${k}','navE','s',this.value)"></div></div></div>
       <div class="calc-note" id="calc_${k}">${calcTxt(calcTurnusAuto(t.segmente||[]))}</div>`;
     div.innerHTML=h;
     fillTrHost(k,div.querySelector('.tr-host'));
@@ -793,6 +801,8 @@ function renderEditorList(){
     w.appendChild(div);
   });
 }
+function navEsc(v){return String(v||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}
+function setNav(k,f,sub,v){if(isShared(k)||!TN[k])return;v=String(v||'').trim();if((sub==='o'||sub==='s')&&v)v=normTm(v)||v;const t=TN[k];t[f]=t[f]||{n:'',o:'',s:''};t[f][sub]=v;if(!t[f].n&&!t[f].o&&!t[f].s)delete t[f];save()}
 function updateTNCalc(k){const el=document.getElementById('calc_'+k);if(el)el.textContent=calcTxt(calcTurnusAuto(TN[k].segmente||[]))}
 function addSegToTN(k){if(isShared(k))return;TN[k].segmente=TN[k].segmente||[];TN[k].segmente.push({prez:'',iesire:''});save();renderEditorList()}
 function removeLastSeg(k){if(isShared(k))return;if(TN[k].segmente&&TN[k].segmente.length>1){TN[k].segmente.pop();save();renderEditorList()}}
@@ -982,7 +992,7 @@ function splitBlocksStructured(rows){
 
 const SITE={o:'vladynitu1',r:'vladynitu1.github.io',b:'main'};
 const SHARED_PATH='data/turnusuri-partajate.json';
-function cleanTNS(){const o={};TNS[SK()]=TN;Object.keys(ROLES).forEach(r=>{o[r]={}});Object.keys(TNS).forEach(r=>{const set=TNS[r]||{};if(r.includes('|')&&!Object.keys(set).length)return;o[r]=o[r]||{};Object.keys(set).forEach(k=>{o[r][k]={segmente:set[k].segmente,note:set[k].note||'',trene:set[k].trene||[]}})});return o}
+function cleanTNS(){const o={};TNS[SK()]=TN;Object.keys(ROLES).forEach(r=>{o[r]={}});Object.keys(TNS).forEach(r=>{const set=TNS[r]||{};if(r.includes('|')&&!Object.keys(set).length)return;o[r]=o[r]||{};Object.keys(set).forEach(k=>{o[r][k]={segmente:set[k].segmente,note:set[k].note||'',trene:set[k].trene||[]};['navS','navE'].forEach(f=>{const v=set[k][f];if(v&&((v.n||'').trim()||(v.o||'').trim()||(v.s||'').trim()))o[r][k][f]={n:(v.n||'').trim(),o:(v.o||'').trim(),s:(v.s||'').trim()}})})});return o}
 const anyTN=()=>Object.keys(TNS).some(r=>Object.keys(TNS[r]||{}).length);
 function schedulePublish(){
   if(!ghToken||!anyTN())return;
@@ -1230,7 +1240,7 @@ function impFromSchema(inp){
 }
 // completează orele lipsă din turnusul existent cu același cod și același nr. de tren; păstrează grafia stațiilor existente
 function impMerge(code,nw){
-  const old=TN[code],diffs=[];if(!old||!(old.trene||[]).length)return{t:nw,diffs};
+  const old=TN[code],diffs=[];const kn=t=>{if(old){['navS','navE'].forEach(f=>{if(old[f])t[f]=old[f]})}return t};if(!old||!(old.trene||[]).length)return{t:kn(nw),diffs};
   const nz=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
   const used=new Set(),trn=nw.trene.map(t=>{
     const i=old.trene.findIndex((o,j)=>!used.has(j)&&String(o.nr).trim()===t.nr&&(+o.g||0)===t.g);
@@ -1238,7 +1248,7 @@ function impMerge(code,nw){
     ['pl','so'].forEach(f=>{if(!r[f]&&o[f]){r[f]=o[f];diffs.push(t.nr+': '+f+' completat din existent')}else if(r[f]&&o[f]&&nz(r[f])===nz(o[f]))r[f]=o[f];else if(r[f]&&o[f])diffs.push(t.nr+': '+f+' diferă (existent „'+o[f]+'”, schemă „'+r[f]+'”)')});
     ['op','os'].forEach(f=>{const ov=normTm(o[f]);if(!r[f]&&ov){r[f]=ov;diffs.push(t.nr+': '+(f==='op'?'plecarea':'sosirea')+' '+ov+' completată din existent (nu apare pe schemă)')}else if(r[f]&&ov&&r[f]!==ov)diffs.push(t.nr+': '+(f==='op'?'plecare':'sosire')+' diferă (existent '+ov+', schemă '+r[f]+')')});
     return r});
-  return{t:{...nw,trene:trn,note:buildNote(trn)},diffs};
+  return{t:kn({...nw,trene:trn,note:buildNote(trn)}),diffs};
 }
 function impNormalize(raw){
   const out={},err=[];

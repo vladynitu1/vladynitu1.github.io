@@ -250,7 +250,7 @@ function turnusDefs(set){
       for(let i=0;i<segOf.length;i++) segOf[i] = 0;
       first = [0]; last = [fl.length-1];
     }
-    defs.push({ k, fl, segOf, sg, first, last, zl: turnusZile(segs) });
+    defs.push({ k, fl, segOf, sg, first, last, zl: turnusZile(segs), navS: t.navS, navE: t.navE });
   });
   return defs.sort((a,b) => b.fl.length - a.fl.length);
 }
@@ -344,6 +344,9 @@ function buildAnnotation(block, set){
       const si = t.segOf[x.f], sg = t.sg[si], a = { k: t.k, ord: r.d * 1000 + x.f };
       if(sg && t.first[si] === x.f && sg.prez) a.prez = sg.prez;
       if(sg && t.last[si] === x.f && sg.iesire) a.rem = sg.iesire;
+      const hasNav = v => v && (String(v.n || '').trim() || String(v.o || '').trim() || String(v.s || '').trim());
+      if(si === 0 && t.first[si] === x.f && hasNav(t.navS)) a.navS = t.navS;
+      if(si === t.sg.length - 1 && t.last[si] === x.f && hasNav(t.navE)) a.navE = t.navE;
       (ann[u.day] = ann[u.day] || {})[x.oi] = a;
     }));
   });
@@ -520,7 +523,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     res.trains = entries.map(function(e){
       var label = dayRangeLabelA(m.block, res.day, e.code, e.oi, m.ann);
       var a = m.ann && m.ann.ann && m.ann.ann[res.day] && m.ann.ann[res.day][e.oi];
-      return { code:e.code, span: label.indexOf('/') !== -1 ? label : '', prez: a && a.prez || '', rem: a && a.rem || '', crew: crewFor(M.all, m, res.day, e.code), tm: trTimes(e.code) };
+      return { code:e.code, span: label.indexOf('/') !== -1 ? label : '', prez: a && a.prez || '', rem: a && a.rem || '', navS: a && a.navS || null, navE: a && a.navE || null, crew: crewFor(M.all, m, res.day, e.code), tm: trTimes(e.code) };
     });
     return res;
   }
@@ -548,6 +551,10 @@ function dayRangeLabelA(block, day, code, oi, A){
       '#azi .az-msg{font-size:14px;color:var(--txtm,#c08a8a);padding:6px 0}' +
       '#azi .az-tm{margin-top:6px;font-size:13px;color:var(--txtm,#c08a8a)}#azi .az-tm b{color:var(--txt,#f0d8d8)}#azi .az-tm i{font-style:normal;color:var(--acc,#ff1f3d)}' +
       '#azi .az-tabs .az-dt{flex:1.4;min-width:0;padding:7px 6px;border-radius:9px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txtm,#c08a8a);font:600 13px inherit;font-family:inherit;color-scheme:dark;cursor:pointer}#azi .az-tabs .az-dt.on{background:var(--acc2,rgba(255,31,61,.14));border-color:var(--acc,#ff1f3d);color:var(--acc,#ff1f3d)}' +
+      '#azi .az-nav{margin:0 0 10px;padding:10px 12px;border-radius:10px;border:2px solid var(--acc,#ff1f3d);background:var(--surf,#0d0808);box-shadow:0 0 14px var(--acc2,rgba(255,31,61,.14))}' +
+      '#azi .az-nav.intors{margin:10px 0 0}' +
+      '#azi .az-nl{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--acc,#ff1f3d)}' +
+      '#azi .az-nv{font-size:20px;font-weight:800;margin-top:3px;color:var(--txt,#f0d8d8)}#azi .az-nv b{color:var(--acc,#ff1f3d)}' +
       '#azi .az-who{font-size:12px;color:var(--txtm,#c08a8a);margin-top:8px}';
     document.head.appendChild(s);
   }
@@ -558,18 +565,25 @@ function dayRangeLabelA(block, day, code, oi, A){
     var b = [m.so && '<b>' + esc(m.so) + '</b>', m.os && esc(m.os)].filter(Boolean).join(' ');
     return '<div class="az-tm">🚆 <i>Plecat</i> ' + (a || '–') + ' → <i>Sosit</i> ' + (b || '–') + '</div>';
   }
+  function navBox(v, kind){
+    if (!v) return '';
+    var dus = kind === 'dus', parts = [v.n && ('Tren <b>' + esc(v.n) + '</b>'), v.o && ('plecare <b>' + esc(v.o) + '</b>'), v.s && ('sosire <b>' + esc(v.s) + '</b>')].filter(Boolean).join(' · ');
+    return '<div class="az-nav ' + kind + '"><div class="az-nl">🚆 Navetă ' + (dus ? 'dus · Ploiești → București' : 'întors · București → Ploiești') + '</div><div class="az-nv">' + parts + '</div></div>';
+  }
   function body(r){
     if (r.state === 'nomember') return '<div class="az-msg">Introdu numele ca să-ți arăt ziua.</div>';
     if (r.state === 'nofisa') return '<div class="az-msg">Nu există fișă încărcată pentru ' + esc(r.monthLabel) + '.</div>';
     if (r.state === 'notfound') return '<div class="az-msg">Nu te găsesc în fișele din ' + esc(r.monthLabel) + '. Verifică numele sau caută în Fișa de lucru.</div>';
     if (r.state === 'multi') return '<div class="az-msg">Numele tău se potrivește cu mai multe persoane. Caută în Fișa de lucru.</div>';
     if (r.state === 'free') return '<div class="az-msg">Nu ai tren în această zi (liber / CO / altă însemnare).</div>';
-    return r.trains.map(function(t){
+    var nvTop = null, nvBot = null;
+    r.trains.forEach(function(t){ if (t.navS && !nvTop) nvTop = t.navS; if (t.navE) nvBot = t.navE; });
+    return navBox(nvTop, 'dus') + r.trains.map(function(t){
       var hr = (t.prez ? '<span class="az-chip">Prezentare <b>' + esc(t.prez) + '</b></span>' : '') + (t.rem ? '<span class="az-chip">Remizare <b>' + esc(t.rem) + '</b></span>' : '');
       var crew = t.crew.length ? 'Cu: ' + t.crew.map(function(c){ return esc(c.name) + ' <span>(' + esc(c.role) + ')</span>'; }).join(', ') : '<span>Niciun coleg găsit pe acest tren.</span>';
       return '<div class="az-tr"><div class="az-code">Tren ' + esc(t.code) + (t.span ? ' <small>(ziua ' + esc(t.span) + ')</small>' : '') + '</div>' +
         (hr ? '<div class="az-hr">' + hr + '</div>' : '') + tmHtml(t) + '<div class="az-crew">' + crew + '</div></div>';
-    }).join('');
+    }).join('') + navBox(nvBot, 'intors');
   }
   function paint(r, loading){
     var labels = ['Azi', 'Mâine', 'Poimâine'];

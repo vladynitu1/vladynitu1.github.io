@@ -128,6 +128,11 @@ main{position:relative;z-index:1;max-width:940px;margin:0 auto;padding:20px 16px
 /* DORM VIEW */
 .vdorm{display:flex;flex-direction:column;gap:3px;background:var(--pud);border:1px solid rgba(168,85,247,.2);border-radius:6px;padding:5px 10px;margin:3px 0;font-size:10px;color:var(--pu)}
 .vdorm-row{display:flex;align-items:center;gap:7px}
+.vnav{display:flex;align-items:center;gap:7px;flex-wrap:wrap;background:var(--acd);border:1px solid rgba(0,200,232,.25);border-radius:6px;padding:5px 10px;margin:3px 0;font-size:10px;color:var(--ac2);font-family:var(--fm)}
+.vnav b{font-weight:600;color:var(--tx)}
+.vnav-l{font-family:var(--fd);font-size:9px;letter-spacing:1.5px;font-weight:700;text-transform:uppercase;color:var(--ac2)}
+.slbl-nv{color:var(--ac2)}
+.dot-nv{background:var(--ac2);box-shadow:0 0 7px var(--ac2)}
 .vdorm-row span{font-family:var(--fm)}
 .vdorm-note{font-size:9px;color:rgba(168,85,247,0.7);font-style:italic;padding-left:2px;line-height:1.5}
 
@@ -314,6 +319,8 @@ function showToast(msg,type='ok'){
   setTimeout(()=>t.classList.remove('show'),3400);
 }
 
+function navVal(t,k){return (t&&t[k])||{n:'',o:''}}
+function setNav(ti,k,f,v){const t=D[ti];if(!t[k])t[k]={n:'',o:''};t[k][f]=v;mu()}
 function uid(){return Math.random().toString(36).slice(2,9)}
 function newTren(){return{id:uid(),n:'',p:'',s:'',desc:''}}
 // grupe now store dormitor desc on the group (applies to dorm BEFORE this group, gi>0)
@@ -374,6 +381,18 @@ function buildViewCard(t,ti){
     </div>
     <div class="vbody" id="vbody-${ti}"></div>`;
   const vbody=card.querySelector(`#vbody-${ti}`);
+  const navLine=(k,lbl,txt)=>{
+    const v=navVal(t,k);
+    if(!(v.n||'').trim()&&!(v.o||'').trim())return null;
+    const el=document.createElement('div');
+    el.className='vnav';
+    el.innerHTML=`<span>🚆</span><span class="vnav-l">${lbl}</span><span>${txt}</span>`+
+      ((v.n||'').trim()?`<span>tren <b>${esc(v.n)}</b></span>`:'')+
+      ((v.o||'').trim()?`<span>· <b>${esc(v.o)}</b></span>`:'');
+    return el;
+  };
+  const ns=navLine('navS','Navetă dus','Ploiești → București');
+  if(ns)vbody.appendChild(ns);
   t.grupe.forEach((g,gi)=>{
     if(gi>0){
       const ie=t.grupe[gi-1].it||'—';
@@ -419,6 +438,8 @@ function buildViewCard(t,ti){
     gv.appendChild(tl);
     vbody.appendChild(gv);
   });
+  const ne=navLine('navE','Navetă întors','ieșire București');
+  if(ne)vbody.appendChild(ne);
   return card;
 }
 
@@ -435,10 +456,12 @@ function buildEditCard(t,ti){
     </div>
     <div class="tbody" id="body-${ti}"></div>`;
   const body=card.querySelector(`#body-${ti}`);
+  body.appendChild(buildNav(t,ti,'navS','NAVETĂ DUS · Ploiești → București','plecare Ploiești'));
   t.grupe.forEach((g,gi)=>{
     if(gi>0)body.appendChild(buildDorm(t,ti,gi));
     body.appendChild(buildGrupa(t,ti,g,gi));
   });
+  body.appendChild(buildNav(t,ti,'navE','NAVETĂ ÎNTORS · ieșire București','ora'));
   const s=mkSeg('add','');
   s.querySelector('.dot').className='dot dot-add';
   s.querySelector('div:last-child').innerHTML=`<div class="arow">
@@ -448,6 +471,25 @@ function buildEditCard(t,ti){
     </button></div>`;
   body.appendChild(s);
   return card;
+}
+
+function buildNav(t,ti,k,label,timeTitle){
+  const v=navVal(t,k);
+  const seg=mkSeg('nv','');
+  const inner=seg.querySelector('div:last-child');
+  inner.innerHTML=`<div class="slbl slbl-nv">🚆 ${label}</div>`;
+  const row=document.createElement('div');
+  row.className='tren-compact';
+  const inpN=document.createElement('input');
+  inpN.className='tc-nr';inpN.type='text';inpN.maxLength=7;inpN.placeholder='nr tren';inpN.value=v.n||'';inpN.title='Număr tren';
+  inpN.addEventListener('input',function(){setNav(ti,k,'n',this.value)});
+  const sep=document.createElement('span');sep.className='tc-sep';sep.textContent='·';
+  const inpO=document.createElement('input');
+  inpO.className='tc-time';inpO.type='text';inpO.maxLength=5;inpO.placeholder='HH:MM';inpO.value=v.o||'';inpO.title=timeTitle;
+  inpO.addEventListener('input',function(){setNav(ti,k,'o',this.value)});
+  row.appendChild(inpN);row.appendChild(sep);row.appendChild(inpO);
+  inner.appendChild(row);
+  return seg;
 }
 
 function buildGrupa(t,ti,g,gi){
@@ -575,7 +617,7 @@ function buildDorm(t,ti,gi){
 function mkSeg(type,html){
   const el=document.createElement('div');el.className='seg';
   const dot=document.createElement('div');
-  const map={pr:'dot-pr',tr:'dot-tr',ie:'dot-ie',do:'dot-do',add:'dot-add'};
+  const map={nv:'dot-nv',pr:'dot-pr',tr:'dot-tr',ie:'dot-ie',do:'dot-do',add:'dot-add'};
   dot.className=`dot ${map[type]||'dot-add'}`;
   el.appendChild(dot);
   const inner=document.createElement('div');inner.innerHTML=html;el.appendChild(inner);

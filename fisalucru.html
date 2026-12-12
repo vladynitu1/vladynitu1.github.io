@@ -158,6 +158,10 @@
   .train-group .t-code{font-family:'Share Tech Mono',monospace; color:var(--acc); font-weight:700; font-size:13px; margin-bottom:8px; display:block;}
   .t-hr{display:inline-block; margin-left:8px; padding:1px 7px; border-radius:5px; border:1px solid var(--bord2); font-family:'Share Tech Mono',monospace; font-size:11px; font-weight:400; letter-spacing:.02em;}
   .t-hr.pr{color:var(--grn);} .t-hr.rm{color:var(--org);}
+  .nav-box{margin-top:10px; padding:9px 12px; border-radius:8px; border:2px solid var(--acc); background:var(--surf); box-shadow:0 0 12px var(--acc2);}
+  .nav-box.intors{margin-top:12px;}
+  .nav-l{font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--acc);}
+  .nav-v{font-size:18px; font-weight:800; margin-top:2px; color:var(--txt);} .nav-v b{color:var(--acc);}
   .t-tm{margin-top:6px; font-size:12px; color:var(--txtm); font-family:'Share Tech Mono',monospace; line-height:1.5;}
   .t-tm b{color:var(--txt);} .t-tm span{color:var(--grn);}
   .crew-row{display:flex; justify-content:space-between; font-size:12.5px; padding:4px 0; border-top:1px dashed var(--bord);}
@@ -1244,7 +1248,7 @@ function turnusDefs(set){
       for(let i=0;i<segOf.length;i++) segOf[i] = 0;
       first = [0]; last = [fl.length-1];
     }
-    defs.push({ k, fl, segOf, sg, first, last, zl: turnusZile(segs) });
+    defs.push({ k, fl, segOf, sg, first, last, zl: turnusZile(segs), navS: t.navS, navE: t.navE });
   });
   return defs.sort((a,b) => b.fl.length - a.fl.length);
 }
@@ -1306,6 +1310,9 @@ function buildAnnotation(block, set){
       const si = t.segOf[x.f], sg = t.sg[si], a = { k: t.k, ord: r.d * 1000 + x.f };
       if(sg && t.first[si] === x.f && sg.prez) a.prez = sg.prez;
       if(sg && t.last[si] === x.f && sg.iesire) a.rem = sg.iesire;
+      const hasNav = v => v && (String(v.n || '').trim() || String(v.o || '').trim() || String(v.s || '').trim());
+      if(si === 0 && t.first[si] === x.f && hasNav(t.navS)) a.navS = t.navS;
+      if(si === t.sg.length - 1 && t.last[si] === x.f && hasNav(t.navE)) a.navE = t.navE;
       (ann[u.day] = ann[u.day] || {})[x.oi] = a;
     }));
   });
@@ -1395,6 +1402,11 @@ function dayRangeLabelA(block, day, code, oi, A){
   if(isNext) return day + '/' + (day+1);
   if(isPrev) return (day-1) + '/' + day;
   return String(day);
+}
+function navBoxHtml(v, kind){
+  if(!v) return '';
+  const dus = kind === 'dus', parts = [v.n && ('Tren <b>' + escapeHtml(v.n) + '</b>'), v.o && ('plecare <b>' + escapeHtml(v.o) + '</b>'), v.s && ('sosire <b>' + escapeHtml(v.s) + '</b>')].filter(Boolean).join(' · ');
+  return '<div class="nav-box ' + kind + '"><div class="nav-l">🚆 Navetă ' + (dus ? 'dus · Ploiești → București' : 'întors · București → Ploiești') + '</div><div class="nav-v">' + parts + '</div></div>';
 }
 function hoursHtml(A, day, oi){
   const a = A && A.ann && A.ann[day] && A.ann[day][oi];
@@ -1526,7 +1538,9 @@ async function runTeamSearch(){
           return '<div class="train-group"><span class="t-code">Tren / cod ' + escapeHtml(code) + span + hoursHtml(m.ann, d, oi) + '</span>' + timesHtml(code) + crewFor(m, d, code) + '</div>';
         }).join('');
         if(!codesHtml.trim()) continue;
-        dayGroups += '<div class="section-title" style="margin:16px 0 6px;">Ziua ' + d + '</div>' + codesHtml;
+        let nvTop = null, nvBot = null;
+        codes.forEach(({oi})=>{ const a = m.ann && m.ann.ann && m.ann.ann[d] && m.ann.ann[d][oi]; if(a && a.navS && !nvTop) nvTop = a.navS; if(a && a.navE) nvBot = a.navE; });
+        dayGroups += '<div class="section-title" style="margin:16px 0 6px;">Ziua ' + d + '</div>' + navBoxHtml(nvTop, 'dus') + codesHtml + navBoxHtml(nvBot, 'intors');
       }
 
       if(!dayGroups){
