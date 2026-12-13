@@ -132,7 +132,7 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
 <div class="overlay" id="preiaOverlay"><div class="modal" style="max-width:560px">
   <button class="mclose" onclick="closePreia()">✕</button>
   <h2 style="color:var(--grn)">📥 Preia din fișă</h2>
-  <div class="roleBar" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
+  <div id="preiaRol" style="font-size:.72rem;color:var(--yel);margin-bottom:6px">Rolul (mecanic / șef tren / vânzător bilete) se alege automat după numele tău din fișă.</div>
   <p style="font-size:.72rem;color:var(--txtm);margin-bottom:10px">Se folosesc turnusurile publicate de administrator. Cele adăugate de tine cu același cod (ex: T1) le înlocuiesc doar la tine.</p>
   <div class="tn-field" style="margin-bottom:10px"><label>Luna fișei (din primul cuvânt al numelui fișei)</label><select class="fld" id="preiaLunaFisa" onchange="onPreiaLuna()"></select><div id="preiaHint" style="font-size:.68rem;color:var(--yel);margin-top:4px"></div></div>
   <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-bottom:10px">
@@ -985,7 +985,7 @@ function splitBlocksStructured(rows){
       });
     }
 
-    return { id: idx, name, role, dayCodes, text: allText };
+    return { id: idx, name, role, dayCodes, days: colDay.slice(), text: allText };
   }).filter(b => b.text.trim().length > 0);
 }
 
@@ -1033,11 +1033,16 @@ const trainsOf=a=>(a||[]).filter(t=>/^\d{3,6}(\/\d+)?$/.test(t));
 const flatOf=t=>String(t.note||'').split(/[\s\/]+/).filter(x=>/^\d/.test(x));
 function solveCells(cells,n){
   const keys=Object.keys(TN).map(k=>({k:/^\d+$/.test(k)?+k:k,fl:flatOf(TN[k]),zl:((TN[k].segmente||[]).some(g=>p2m(g.prez)>=0&&p2m(g.iesire)>=0)?calcTurnusAuto(TN[k].segmente).zile:3)})).filter(x=>x.fl.length).sort((x,y)=>y.fl.length-x.fl.length);
-  function plans(rem,d,fl,zl,cb){
+  function plans(rem,d,fl,zl,loose,cb){
     let stop=false;
     (function go(o,left,used){
       if(stop)return;
-      if(!left.length){if(cb(used))stop=true;return}
+      if(!left.length){if(cb(used,false))stop=true;return}
+      if(loose&&used.length&&used[0].take.some(i=>rem[used[0].day][i]===fl[0])){ // doar dacă ziua de start conține primul tren al turnusului
+        // tolerant: în fișă pot lipsi trenurile 2xxxxx (ex. 216575) sau ultima parte a turnusului, dacă ziua următoare e fără trenuri (L, sfârșit de lună)
+        if(left.every(x=>/^2\d{5}$/.test(x))){if(cb(used,true))stop=true;return}
+        if(o<zl&&(d+o>n||!rem[d+o].length)){if(cb(used,true))stop=true;return}
+      }
       if(o>=zl)return;const day=d+o;if(day>n)return;
       const c=rem[day],m=c.length;
       for(let mask=(1<<m)-1;mask>=1&&!stop;mask--){
@@ -1048,18 +1053,18 @@ function solveCells(cells,n){
     })(0,fl,[]);
     return stop;
   }
-  function run(){
+  function run(loose){
     const rem=[];for(let d=1;d<=n;d++)rem[d]=cells[d].slice();
     const res=[],unid=[];let nodes=0,best=null;
     function dfs(d,sk){
       if(++nodes>80000||(best&&sk>=best.sk))return false;
       while(d<=n&&!rem[d].length)d++;
       if(d>n){best={sk,res:res.slice(),unid:unid.slice()};return sk===0}
-      for(const t of keys){
-        const f=plans(rem,d,t.fl,t.zl,used=>{
+      for(const lz of (loose?[false,true]:[false]))for(const t of keys){
+        const f=plans(rem,d,t.fl,t.zl,lz,(used,lo)=>{
           const saved=used.map(u=>[u.day,rem[u.day]]);
           used.forEach(u=>{rem[u.day]=rem[u.day].filter((_,i)=>!u.take.includes(i))});
-          res.push({d,k:t.k});
+          res.push({d,k:t.k,loose:lo});
           if(dfs(d,sk))return true;
           res.pop();saved.forEach(x=>rem[x[0]]=x[1]);return false;
         });
@@ -1071,14 +1076,17 @@ function solveCells(cells,n){
     dfs(1,0);
     return best||{res:[],unid:['toate zilele']};
   }
-  return run();
+  const strict=run(false);
+  if(!strict.unid.length)return strict;
+  const lax=run(true);
+  return(lax.unid.length<strict.unid.length||lax.res.length>strict.res.length)?lax:strict;
 }
 function importBlock(b,luna,restore){
   const m=luna-1,n=new Date(curYear,luna,0).getDate(),cells={};
   for(let d=1;d<=n;d++)cells[d]=trainsOf(b.dayCodes[d]);
   for(let d=1;d<=n;d++){const o=gd(m,d);if(o.src||(o.overflow&&/continuare|început/.test(o.note||''))){db[m][d]=blankDay();db[m][d].supp=o.supp}}
-  const sol=solveCells(cells,n),by={};
-  sol.res.forEach(r=>{(by[r.d]=by[r.d]||[]).push(r.k)});
+  const sol=solveCells(cells,n),by={},loose={};
+  sol.res.forEach(r=>{(by[r.d]=by[r.d]||[]).push(r.k);if(r.loose)loose[r.d]=1});
   let ok=0;
   Object.keys(by).forEach(d=>{
     const ks=by[d].sort((x,y)=>x-y),dd=gd(m,+d);
@@ -1094,8 +1102,8 @@ function importBlock(b,luna,restore){
   if(restore)restore();
   curM=m;recalcAll();save();renderTabs();renderTable();
   const lines=[];
-  for(let d=1;d<=n;d++)if(cells[d].length||(by[d]&&by[d].some(k=>typeof k==='string')))lines.push(String(d).padStart(2,'0')+': '+(cells[d].length?cells[d].join(' '):'cod')+' → '+(by[d]?by[d].map(lbl).join('+'):'(continuare / neidentificat)'));
-  return{ok,neid:sol.unid,lines};
+  for(let d=1;d<=n;d++)if(cells[d].length||(by[d]&&by[d].some(k=>typeof k==='string')))lines.push(String(d).padStart(2,'0')+': '+(cells[d].length?cells[d].join(' '):'cod')+' → '+(by[d]?by[d].map(lbl).join('+')+(loose[d]?' ≈':''):'(continuare / neidentificat)'));
+  return{ok,neid:sol.unid,lines,nLoose:Object.keys(loose).length};
 }
 function setPreiaStatus(msg,c){const e=document.getElementById('preiaStatus');e.style.display='block';e.style.color=c||'var(--grn)';e.textContent=msg}
 function preiaOre(){
@@ -1114,6 +1122,7 @@ async function openPreia(){
   document.getElementById('preiaNume').value=nm;
   document.getElementById('preiaOverlay').classList.add('open');
   document.getElementById('preiaDocs').textContent='Se încarcă...';
+  const re0=document.getElementById('preiaRol');if(re0)re0.textContent='Rolul (mecanic / șef tren / vânzător bilete) se alege automat după numele tău din fișă.';
   const [a,b]=await Promise.all([ghRaw('data/mecanici/index.json'),ghRaw('data/conductori/index.json')]);
   PREIA_DOCS=[];
   (Array.isArray(a)?a:[]).forEach(d=>PREIA_DOCS.push(Object.assign({},d,{_cat:'mecanici'})));
@@ -1181,6 +1190,36 @@ function findPersonP(all,name){
   if(!hits.length&&mt.length>=2)hits=all.filter(t=>{const bt=toksP(t.b.name);return mt.every(x=>bt.includes(x))});
   return hits;
 }
+// Aceeași persoană în mai multe fișe ale lunii (ex. „Decembrie” 1-12 + „Decembrie 12.12” 12-31): fiecare zi se ia din fișa cea mai nouă
+// care o conține (coloana zilei există în antet); zilele acoperite doar de fișa veche rămân de acolo. (Aceeași logică ca la cardul din index.)
+function mergePersonP(list){
+  const out=[],groups={},order=[];
+  list.forEach(t=>{
+    const nm=t.b.name||'';
+    if(/^Bloc \d+/.test(nm)||!Array.isArray(t.b.days)){out.push({pos:order.length,t});order.push(1);return}
+    const key=t.doc._cat+'|'+t.b.role+'|'+toksP(nm).sort().join(' ');
+    if(!groups[key]){groups[key]={pos:order.length,items:[]};order.push(1)}
+    groups[key].items.push(t);
+  });
+  Object.keys(groups).forEach(k=>{
+    const g=groups[k],its=g.items;
+    if(its.length<2||new Set(its.map(x=>x.doc.id)).size!==its.length){its.forEach(t=>out.push({pos:g.pos,t}));return}
+    its.sort((a,b)=>(new Date(b.doc.uploadedAt)||0)-(new Date(a.doc.uploadedAt)||0)); // cea mai nouă întâi
+    const dayCodes={};
+    for(let d=1;d<=31;d++){dayCodes[d]=[];for(const t of its){if(t.b.days.indexOf(d)>=0){dayCodes[d]=(t.b.dayCodes[d]||[]).slice();break}}}
+    out.push({pos:g.pos,t:{b:Object.assign({},its[0].b,{dayCodes,merged:true}),doc:its[0].doc,docs:its.map(x=>x.doc)}});
+  });
+  out.sort((a,b)=>a.pos-b.pos);
+  return out.map(x=>x.t);
+}
+// Rolul se ia din fișă (nu mai alege omul): „Șef tren” → sefi, „Mecanic” → mecanici, „Vânzător bilete” → vanzatori
+function roleOfBlock(b,doc){
+  const r=String(b&&b.role||'');
+  if(/sef/i.test(normS(r)))return 'sefi';
+  if(/bilete/i.test(normS(r)))return 'vanzatori';
+  if(/mecanic/i.test(normS(r)))return 'mecanici';
+  return doc&&doc._cat==='mecanici'?'mecanici':null;
+}
 async function preiaNume(name){
   const luna=parseInt(document.getElementById('preiaLuna').value);
   const key=parseInt(document.getElementById('preiaLunaFisa').value,10);
@@ -1195,10 +1234,13 @@ async function preiaNume(name){
     if(!x||!x.rows){unread++;return}
     splitBlocksStructured(x.rows).forEach(b=>found0.push({b,doc:d}));
   });
-  const found=findPersonP(found0,name);
+  const found=findPersonP(mergePersonP(findPersonP(found0,name)),name);
   if(!found.length){setPreiaStatus('❌ Nu găsesc numele "'+name+'" în cele '+docs.length+(docs.length===1?' fișă':' fișe')+' din '+lbl+':\n'+docs.map(d=>'• '+d.filename).join('\n')+(unread?'\n⚠ '+unread+' fișe nu au putut fi citite.':''),'var(--red)');return}
   found.sort((a,b)=>Math.abs(normS(a.b.name).length-normS(name).length)-Math.abs(normS(b.b.name).length-normS(name).length));
   const c0=found[0].b;
+  const autoRole=roleOfBlock(c0,found[0].doc);
+  if(autoRole&&autoRole!==ROLE)switchScope(autoRole,LOC);
+  const rolEl=document.getElementById('preiaRol');if(rolEl)rolEl.textContent='Rol detectat din fișă: '+ROLES[ROLE];
   if(!Object.keys(SHAREDS||{}).length)await loadShared();
   const chosen=pickPreiaSet(c0,found[0].doc.filename,luna);
   if(IS_ADMIN&&chosen){const loc=chosen.key.includes('|')?chosen.key.split('|')[1]:DEF_LOC;if(normL(loc)!==normL(LOC))switchScope(ROLE,loc)}
@@ -1209,7 +1251,9 @@ async function preiaNume(name){
   let r;try{r=importBlock(c0,luna,()=>{TN=saved})}finally{TN=saved}
   const usedLbl=chosen?ROLES[ROLE]+' · '+(chosen.key.includes('|')?chosen.key.split('|')[1]:DEF_LOC):RL();
   let msg=`✅ ${c0.name} (${found[0].doc.filename.replace(/\.pdf$/i,'')}): ${r.ok} turnusuri puse în ${MO[luna-1]} ${curYear}.\nℹ Turnusuri folosite — ${usedLbl}: ${nUsed} (${ghToken?'ale tale':'publicate de administrator + ale tale; la același cod se folosește al tău'}).`;
+  if(found[0].docs&&found[0].docs.length>1)msg+=`\nℹ Fișe combinate: ${found[0].docs.map(x=>x.filename.replace(/\.pdf$/i,'')).join(' + ')} (fiecare zi din fișa cea mai nouă care o conține).`;
   if(found.length>1)msg+=`\nℹ Am mai găsit și: ${found.slice(1).map(x=>x.b.name+' ('+x.doc.filename.replace(/\.pdf$/i,'')+')').join(', ')}`;
+  if(r.nLoose)msg+=`\n≈ ${r.nLoose} ${r.nLoose===1?'turnus potrivit':'turnusuri potrivite'} aproximativ (în fișă lipsesc unele trenuri) — marcate cu ≈, verifică-le.`;
   if(unread)msg+=`\n⚠ ${unread} fișe din lună nu au putut fi citite.`;
   msg+='\n\nCitit din fișă:\n'+r.lines.join('\n');
   if(r.neid.length)msg+=`\n⚠ Zile fără turnus potrivit (verifică manual): ${r.neid.join(', ')}`;
