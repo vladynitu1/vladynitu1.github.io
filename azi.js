@@ -555,7 +555,9 @@ function dayRangeLabelA(block, day, code, oi, A){
       '#azi .az-nav.intors{margin:10px 0 0}' +
       '#azi .az-nl{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--acc,#ff1f3d)}' +
       '#azi .az-nv{font-size:20px;font-weight:800;margin-top:3px;color:var(--txt,#f0d8d8)}#azi .az-nv b{color:var(--acc,#ff1f3d)}' +
-      '#azi .az-who{font-size:12px;color:var(--txtm,#c08a8a);margin-top:8px}';
+      '#azi .az-who{font-size:12px;color:var(--txtm,#c08a8a);margin-top:8px}' +
+      '#azi .az-me{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--bord,#3d1414);font-size:12px;color:var(--txtm,#c08a8a)}' +
+      '#azi .az-me b{color:var(--txt,#f0d8d8)}#azi .az-rs{padding:6px 10px;border-radius:8px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txtm,#c08a8a);font:600 12px inherit;font-family:inherit;cursor:pointer}#azi .az-rs:hover{color:var(--acc,#ff1f3d);border-color:var(--acc,#ff1f3d)}';
     document.head.appendChild(s);
   }
   var cur = 0, pick = '', reqId = 0, lastName = '', box = null, isOpen = false;   // programul e ascuns până se apasă „Afișează programul”
@@ -591,7 +593,10 @@ function dayRangeLabelA(block, day, code, oi, A){
       '<div class="az-date">' + esc(r ? r.dateLabel : '') + '</div>' +
       '<button type="button" class="az-tg" aria-expanded="' + isOpen + '"></button>' +
       '<div class="az-bd"' + (isOpen ? '' : ' hidden') + '>' + (loading ? '<div class="az-msg">Se încarcă…</div>' : body(r)) +
-      (r && r.person ? '<div class="az-who">' + esc(r.person) + ' · ' + esc(r.role) + '</div>' : '') + '</div>';
+      (r && r.person ? '<div class="az-who">' + esc(r.person) + ' · ' + esc(r.role) + '</div>' : '') + '</div>' +
+      '<div class="az-me"><span>Nume: <b>' + esc(memberName()) + '</b></span><button type="button" class="az-rs">✎ Resetează numele</button></div>';
+    var rs = box.querySelector('.az-rs');
+    if (rs) rs.onclick = function(){ if (window.EMXMember) window.EMXMember.reset(); };
     var tg = box.querySelector('.az-tg'), bd = box.querySelector('.az-bd');
     function lab(){ tg.textContent = (isOpen ? 'Ascunde programul ▲' : 'Afișează programul ▼'); tg.setAttribute('aria-expanded', isOpen); if (isOpen) bd.removeAttribute('hidden'); else bd.setAttribute('hidden', ''); }
     lab();
