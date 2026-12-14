@@ -111,6 +111,29 @@
     return out;
   }
 
+  /* ---------- colegii înregistrați pe site (nume scris la prima intrare) ---------- */
+  var DB_FALLBACK = 'https://vlad-79c7d-default-rtdb.firebaseio.com';
+  var memP = null, memAt = 0;
+  function loadMembers(){
+    if (memP && Date.now() - memAt < 5 * 60 * 1000) return memP;
+    memAt = Date.now();
+    var base = String(window.EMX_DB_URL || DB_FALLBACK).replace(/\/+$/, '');
+    memP = fetch(base + '/members.json', { cache: 'no-store' })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(o){
+        var out = [];
+        Object.keys(o || {}).forEach(function(k){
+          var v = o[k] || {}, n = String(v.n || '').replace(/\s+/g, ' ').trim();
+          if (!n) return;
+          var p = n.split(' ');
+          out.push({ n: n, s: v.sn || p[0], f: v.pn != null ? v.pn : p.slice(1).join(' ') });
+        });
+        return out;
+      })
+      .catch(function(){ return []; });
+    return memP;
+  }
+
   /* ---------- lista de nume pe lună ---------- */
   var metaP = null, metaAt = 0, byKey = {};
   function loadMeta(){
@@ -146,6 +169,7 @@
         }
       }
       var lists = await Promise.all(use.map(function(d){ return namesOfDoc(d).catch(function(){ return []; }); }));
+      lists.push(await loadMembers());   // colegii noi, încă fără fișă, apar și ei
       var seen = {}, all = [];
       [].concat.apply([], lists).forEach(function(it){
         var nk = norm(it.n);

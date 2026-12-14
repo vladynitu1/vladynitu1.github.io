@@ -17,6 +17,7 @@
 
   var CONFIGURED = !!DB_URL && DB_URL.indexOf('PROIECTUL-TAU') === -1;
   DB_URL = DB_URL.replace(/\/+$/, '');
+  window.EMX_DB_URL = CONFIGURED ? DB_URL : '';   // folosit de nume-auto.js ca să adauge colegii noi la „nume recomandate”
 
   /* ---------- stocare locală + id de dispozitiv ---------- */
   function store(kind){ try { var s = window[kind]; s.setItem('_t','1'); s.removeItem('_t'); return s; } catch(e){ return null; } }
@@ -122,11 +123,11 @@
       if (btn.disabled) return;
       var a = clean(iN.value), b = clean(iP.value);
       if (letters(a) < 2 || letters(b) < 2) { err.textContent = 'Completează numele și prenumele .'; return; }
-      var n = tcase(a) + ' ' + tcase(b);
+      var n = tcase(a) + ' ' + tcase(b), sn = tcase(a), pn = tcase(b);
       btn.disabled = true;
       var rsP = CONFIGURED ? api('/reset/' + nameKey(n)).catch(function(){ return undefined; }) : Promise.resolve(undefined);
       rsP.then(function(rs){
-        var m = { n:n, t:Date.now() }; if (rs !== undefined) m.rs = rs;
+        var m = { n:n, sn:sn, pn:pn, t:Date.now() }; if (rs !== undefined) m.rs = rs;
         set('emx_member', JSON.stringify(m));
         member = m;
         document.documentElement.style.overflow = prevOv;
@@ -152,6 +153,27 @@
     var o = document.getElementById('st-blk');
     if (o) { o.parentNode.removeChild(o); document.documentElement.style.overflow = ''; }
   }
+
+  /* ---------- „Resetează numele” (pentru oricine): șterge numele de pe acest dispozitiv și cere unul nou ---------- */
+  function resetMe(){
+    if (!member) return;
+    if (!confirm('Resetezi numele „' + member.n + '”? Ți se va cere din nou numele și prenumele.')) return;
+    var key = myKey();
+    halted = true;
+    if (CONFIGURED) {
+      // scot acest dispozitiv din membrul vechi; dacă nu mai are alt dispozitiv, dispare din listă (și din „nume recomandate”)
+      api('/members/' + key + '/d').then(function(d){
+        if (!d || !d[id]) return;
+        if (Object.keys(d).length <= 1) return Promise.all([ api('/members/' + key, { method:'DELETE' }), api('/presence/' + key, { method:'DELETE' }) ]);
+        return api('/members/' + key + '/d/' + id, { method:'DELETE' });
+      }).catch(function(){});
+    }
+    try { ['emx_member','st_reg','pontaj_nume'].forEach(function(k){ if (LS) LS.removeItem(k); if (SS) SS.removeItem(k); delete mem[k]; }); } catch(e){}
+    member = null;
+    pill.classList.remove('on');
+    showGate(function(){ location.reload(); });
+  }
+  window.EMXMember = { reset: resetMe };
 
   /* ---------- „pastila” de jos ---------- */
   var pill = el('div', { id:'st-pill', 'aria-live':'polite' });
@@ -319,7 +341,7 @@
       // prima dată pe acest dispozitiv: dacă numele există deja (înregistrat de alt dispozitiv), doar actualizez „ultima intrare”
       var p = known ? (function(){ var b = { l:sv }; b[dev] = sv; return jput('/members/' + key, b, 'PATCH'); })()
                     : api('/members/' + key + '/f').then(function(f){
-                        var body = { l:sv }; body[dev] = sv; if (f == null) { body.n = member.n; body.f = sv; }
+                        var body = { l:sv }; body[dev] = sv; if (f == null) { body.n = member.n; body.f = sv; if (member.sn) { body.sn = member.sn; body.pn = member.pn || ''; } }
                         return jput('/members/' + key, body, 'PATCH');
                       });
       return p.then(function(){ set('st_reg', key); }).catch(function(e){ showErr(explain(e)); });
