@@ -272,3 +272,1021 @@
   window.addEventListener('storage', function(e){ if (e.key === KEY || e.key === CKEY) sync(); });
 })();
 
+
+/* ===== Completări (nume recomandate din membri, buton „Resetează numele”, cărtonaș nou, Preia din fișă) =====
+   Totul e în acest fișier; nu mai trebuie înlocuite alte fișiere. */
+(function(){
+  'use strict';
+  if (window.__emxExtra) return; window.__emxExtra = 1;
+  var DB = 'https://vlad-79c7d-default-rtdb.firebaseio.com';
+  var oF = window.fetch;
+
+  /* ---- 1. Colegii înregistrați pe site apar la „nume recomandate” ---- */
+  var memP = null, memAt = 0;
+  function members(){
+    if (memP && Date.now() - memAt < 300000) return memP;
+    memAt = Date.now();
+    memP = oF.call(window, DB + '/members.json', { cache: 'no-store' })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(o){
+        var out = [];
+        Object.keys(o || {}).forEach(function(k){
+          var v = o[k] || {}, n = String(v.n || '').replace(/\s+/g, ' ').trim();
+          if (!n) return;
+          var p = n.split(' ');
+          out.push({ s: String(v.sn || p[0]).toUpperCase(), f: String(v.pn != null ? v.pn : p.slice(1).join(' ')).toUpperCase() });
+        });
+        return out;
+      }).catch(function(){ return []; });
+    return memP;
+  }
+  function bucket(){ return Math.floor(Date.now() / 300000); }
+  function json(o){ return new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
+  function memDoc(list){
+    var rows = [];
+    list.forEach(function(m){
+      var hdr = [{ str: 'Data', x: 20, w: 20 }];
+      for (var d = 1; d <= 31; d++) hdr.push({ str: String(d), x: 200 + d * 20, w: 10 });
+      rows.push({ items: hdr });
+      rows.push({ items: [{ str: m.s, x: 20, w: 40 }] });
+      rows.push({ items: [{ str: 'Festive', x: 20, w: 40 }] });
+      rows.push({ items: [{ str: m.f, x: 20, w: 40 }] });
+      rows.push({ items: [{ str: 'Mecanic', x: 20, w: 40 }] });
+    });
+    return { rows: rows };
+  }
+  if (oF) window.fetch = function(input, init){
+    var url = '';
+    try { url = typeof input === 'string' ? input : (input && input.url) || String(input); } catch(e){}
+    var mi = /data\/conductori\/index\.json/.test(url), md = /data\/conductori\/mem_\d+\.json/.test(url);
+    if (md) return members().then(function(l){ return json(memDoc(l)); });
+    if (mi) {
+      return oF.apply(window, arguments).then(function(r){
+        if (!r.ok) return r;
+        return r.clone().text().then(function(t){
+          var arr; try { arr = JSON.parse(t); } catch(e){ return r; }
+          if (!Array.isArray(arr) || !arr.length) return r;
+          var best = arr[0];
+          arr.forEach(function(d){ if (String(d.uploadedAt || '') > String(best.uploadedAt || '')) best = d; });
+          var c = {}; Object.keys(best).forEach(function(k){ c[k] = best[k]; });
+          c.id = 'mem_' + bucket();
+          arr.push(c);
+          return json(arr);
+        });
+      }).catch(function(){ return oF.apply(window, arguments); });
+    }
+    return oF.apply(window, arguments);
+  };
+
+  /* ---- 2. „Resetează numele” (merge cu status.js vechi sau nou) ---- */
+  function nameKey(n){
+    var t = String(n||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(Boolean).sort();
+    return 'n_' + t.join('_');
+  }
+  function rd(k){ try { return localStorage.getItem(k) || sessionStorage.getItem(k); } catch(e){ return null; } }
+  window.__emxReset = function(){
+    if (window.EMXMember && window.EMXMember.reset) return window.EMXMember.reset();
+    var m = null; try { m = JSON.parse(rd('emx_member') || 'null'); } catch(e){}
+    if (!m || !m.n) { location.reload(); return; }
+    if (!confirm('Resetezi numele „' + m.n + '”? Ți se va cere din nou numele și prenumele.')) return;
+    var key = nameKey(m.n), id = rd('st_id'), done = [];
+    function api(p, o){ return oF.call(window, DB + p + '.json', o).then(function(r){ return r.ok ? r.json() : null; }); }
+    done.push(api('/members/' + key + '/d').then(function(d){
+      if (!d || !id || !d[id]) return;
+      if (Object.keys(d).length <= 1) return Promise.all([ api('/members/' + key, { method: 'DELETE' }), api('/presence/' + key, { method: 'DELETE' }) ]);
+      return api('/members/' + key + '/d/' + id, { method: 'DELETE' });
+    }).catch(function(){}));
+    var fin = function(){
+      ['emx_member','st_reg','pontaj_nume'].forEach(function(k){ try { localStorage.removeItem(k); } catch(e){} try { sessionStorage.removeItem(k); } catch(e){} });
+      location.reload();
+    };
+    Promise.all(done).then(fin, fin);
+    setTimeout(fin, 4000);
+  };
+})();
+
+
+/* ===== Pe fiecare pagină, după încărcare: cărtonaș nou (index) și Preia din fișă (fisapontaj) ===== */
+(function(){
+  'use strict';
+  if (window.__emxExtra2) return; window.__emxExtra2 = 1;
+  var FIS = "function splitBlocksStructured(rows){\n  const blocks = [];\n  let current = null;\n\n  function isHeaderRow(items){\n    const strs = items.map(i=>i.str);\n    const nrZile = strs.filter(s=>/^\\d{1,2}$/.test(s)).length;\n    if(nrZile < 15) return false;\n    if(strs.includes('Data')) return true;\n    // Unele persoane nu au \u201eData\u201d \u00een antet, ci \u201eCO inceput luna NN\u201d \u00een aceea\u0219i celul\u0103:\n    // f\u0103r\u0103 asta, persoana respectiv\u0103 se lipea de blocul celei de dinainte (nume + trenuri amestecate).\n    return strs.some(s => /inceput/i.test(s)) && strs.some(s => /^luna$/i.test(s) || /inceput.*luna/i.test(s));\n  }\n  function isTimeRow(items){\n    const timeLike = items.filter(i=>/^\\d{1,2}:\\d{2}$/.test(i.str) || /^\\d::\\d{2}$/.test(i.str)).length;\n    return items.length > 0 && (timeLike / items.length) > 0.5;\n  }\n  function isCoStartRow(items){\n  const strs = items.map(i=>i.str);\n  return (strs.includes('inceput') && strs.includes('luna')) ||\n    strs.some(s => /inceput/i.test(s) && /luna/i.test(s));\n}\n\n  rows.forEach(row=>{\n    if(isHeaderRow(row.items)){\n      if(current) blocks.push(current);\n      let dayTokens = row.items.filter(i=>/^\\d{1,2}$/.test(i.str))\n        .map(i=>({ x: i.x, w: i.w, str: i.str, day: parseInt(i.str, 10) }))\n        .filter(i=>i.day >= 1 && i.day <= 31);\n      // antetul \u201eCO inceput luna 18\u201d are un num\u0103r \u00een plus \u00een st\u00e2nga zilei 1: \u00eel scoatem din coloanele zilelor\n      { const i1 = dayTokens.findIndex((t,k)=>t.day===1 && dayTokens[k+1] && dayTokens[k+1].day===2);\n        if(i1 > 0) dayTokens = dayTokens.slice(i1); }\n      current = { headerRow: row, dayTokens, codeRows: [], allRows: [] };\n    } else if(current){\n      current.allRows.push(row);\n      if(!isTimeRow(row.items) && !isCoStartRow(row.items)){\n        current.codeRows.push(row);\n      }\n    }\n  });\n  if(current) blocks.push(current);\n\n  return blocks.map((b, idx)=>{\n    const colX = b.dayTokens.map(t=>t.x + (t.w||0)/2);\n    const colDay = b.dayTokens.map(t=>t.day);\n    const n = colX.length;\n    let gap = n > 1 ? (colX[n-1] - colX[0]) / (n-1) : 20;\n\n    const dayCodes = {};\n    for(let d=1; d<=31; d++) dayCodes[d] = [];\n\n    const allText = rowsToText(b.allRows);\n    const NON_NAME = new Set(['efect','Serv','Prenume','Nume','Data','ore','Total','crt','Nr','Sc','ASC','Reg','Reg.','Auto','Festive','Mecanic','Sef','tren','bilete','V','CO','L','ITS','SSM','SU','TL','CM','VPP','SMM']);\n    function isAllCapsCode(t){\n      const letters = t.replace(/[^a-zA-Z\u0103\u00e2\u00ee\u0219\u021b\u0102\u00c2\u00ce\u0218\u021a]/g, '');\n      return letters.length > 0 && letters.length <= 2 && letters === letters.toUpperCase();\n    }\n    function isLabelToken(t){\n      if(NON_NAME.has(t)) return true;\n      if(isAllCapsCode(t)) return true;\n      const words = t.split(/\\s+/).filter(Boolean);\n      return words.length > 0 && words.every(w => NON_NAME.has(w) || isAllCapsCode(w));\n    }\n    function firstNameToken(tokens){\n      for(const t of tokens){\n        if(/\\d/.test(t)) continue;\n        if(isLabelToken(t)) continue;\n        if(t.length < 2) continue;\n        return t;\n      }\n      return '';\n    }\n    const nameColMaxX = (n > 1 && colX.length) ? (colX[0] - gap * 0.6) : 115;\n    function isNameFragment(t){\n      if(!t) return false;\n      if(/\\d/.test(t)) return false;\n      const words = t.split(/\\s+/).filter(Boolean);\n      if(words.length > 0 && words.every(w => NON_NAME.has(w) || /^efect?$/i.test(w))) return false; // \"Serv efec\" (f\u0103r\u0103 t) apare la cap\u0103t de pagin\u0103\n      const letters = t.replace(/[^a-zA-Z\u0103\u00e2\u00ee\u0219\u021b\u0102\u00c2\u00ce\u0218\u021a]/g, '');\n      return letters.length >= 1;\n    }\n    let roleRowIdx = b.allRows.length;\n    for(let i=0;i<b.allRows.length;i++){\n      const rowText = b.allRows[i].items.map(it=>it.str).join(' ');\n      const isRoleRow = /Sef\\s*tren/i.test(rowText) || /Mecanic/i.test(rowText) || /bilete/i.test(rowText);\n      if(isRoleRow){ roleRowIdx = i; break; }\n    }\n    let festiveRowIdx = -1;\n    for(let i=0;i<roleRowIdx;i++){\n      if(b.allRows[i].items.some(it=>it.str === 'Festive')){ festiveRowIdx = i; break; }\n    }\n    const surnameFrags = [], firstnameFrags = [], nameRows = [];\n    for(let i=0;i<roleRowIdx;i++){\n      const frags = b.allRows[i].items.filter(it=>it.x < nameColMaxX).map(it=>it.str).filter(isNameFragment);\n      if(frags.length === 0) continue;\n      nameRows.push({ i, n: frags.length });\n      if(festiveRowIdx === -1 || i <= festiveRowIdx) surnameFrags.push(...frags);\n      else firstnameFrags.push(...frags);\n    }\n    // Variant\u0103 de fi\u0219\u0103 \u00een care PRENUMELE e chiar pe r\u00e2ndul \u201eFestive\u201d \u0219i nu mai urmeaz\u0103 nimic dup\u0103 el\n    // (ex. PARASCHIV / DENISA): r\u00e2ndul acela e prenumele, nu continuarea numelui de familie.\n    if(firstnameFrags.length === 0 && festiveRowIdx !== -1 && nameRows.length >= 2 && nameRows[nameRows.length-1].i === festiveRowIdx){\n      firstnameFrags.push(...surnameFrags.splice(surnameFrags.length - nameRows[nameRows.length-1].n));\n    }\n\n    // Numele e pe r\u00e2nduri de sub \u201eFestive\u201d (nimic \u00eenainte): primul r\u00e2nd e numele de familie, restul prenumele\n    // (ex. TUDOR / DUMITRU), altfel ie\u0219eau lipite: \u201eTUDORDUMITRU\u201d.\n    if(surnameFrags.length === 0 && firstnameFrags.length > 0 && nameRows.length >= 2){\n      surnameFrags.push(...firstnameFrags.splice(0, nameRows[0].n));\n    }\n    const surname = surnameFrags.join('');\n    const firstname = firstnameFrags.join('');\n    const name = (surname || firstname) ? (surname + ' ' + firstname).trim() : ('Bloc ' + (idx+1) + ' (nume neidentificat)');\n\n    let role = 'Necunoscut';\n    if(/Sef\\s*tren/i.test(allText)) role = '\u0218ef tren';\n    else if(/V\\s*bilete\\s*II/i.test(allText)) role = 'V\u00e2nz\u0103tor bilete II';\n    else if(/V\\s*bilete\\s*I\\b/i.test(allText)) role = 'V\u00e2nz\u0103tor bilete I';\n    else if(/Mecanic/i.test(allText)) role = 'Mecanic';\n\n    const excludeTokens = new Set([surname, firstname, ...surnameFrags, ...firstnameFrags, 'Festive'].filter(Boolean));\n\n    if(n > 1){\n      const maxGapAllowed = gap * 0.75;\n      b.codeRows.forEach(row=>{\n        row.items.forEach(item=>{\n          if(excludeTokens.has(item.str)) return;\n          const x = item.x + (item.w||0)/2;\n          let bestDay = -1, bestDist = Infinity;\n          for(let k=0;k<n;k++){\n            const dist = Math.abs(x - colX[k]);\n            if(dist < bestDist){ bestDist = dist; bestDay = colDay[k]; }\n          }\n          if(bestDay === -1 || bestDist > maxGapAllowed) return;\n          dayCodes[bestDay].push(item.str);\n        });\n      });\n    }\n\n    return { id: idx, name, role, dayCodes, days: colDay.slice(), text: allText };\n  }).filter(b => b.text.trim().length > 0);\n}\nfunction solveCells(cells,n){\n  const keys=Object.keys(TN).map(k=>({k:/^\\d+$/.test(k)?+k:k,fl:flatOf(TN[k]),zl:((TN[k].segmente||[]).some(g=>p2m(g.prez)>=0&&p2m(g.iesire)>=0)?calcTurnusAuto(TN[k].segmente).zile:3)})).filter(x=>x.fl.length).sort((x,y)=>y.fl.length-x.fl.length);\n  function plans(rem,d,fl,zl,loose,cb){\n    let stop=false;\n    (function go(o,left,used){\n      if(stop)return;\n      if(!left.length){if(cb(used,false))stop=true;return}\n      if(loose&&used.length&&used[0].take.some(i=>rem[used[0].day][i]===fl[0])){ // doar dac\u0103 ziua de start con\u021bine primul tren al turnusului\n        // tolerant: \u00een fi\u0219\u0103 pot lipsi trenurile 2xxxxx (ex. 216575) sau ultima parte a turnusului, dac\u0103 ziua urm\u0103toare e f\u0103r\u0103 trenuri (L, sf\u00e2r\u0219it de lun\u0103)\n        if(left.every(x=>/^2\\d{5}$/.test(x))){if(cb(used,true))stop=true;return}\n        if(o<zl&&(d+o>n||!rem[d+o].length)){if(cb(used,true))stop=true;return}\n      }\n      if(o>=zl)return;const day=d+o;if(day>n)return;\n      const c=rem[day],m=c.length;\n      for(let mask=(1<<m)-1;mask>=1&&!stop;mask--){\n        const lf=left.slice(),take=[];let ok=true;\n        for(let i=0;i<m&&ok;i++)if(mask>>i&1){const j=lf.indexOf(c[i]);if(j<0)ok=false;else{lf.splice(j,1);take.push(i)}}\n        if(ok)go(o+1,lf,used.concat([{day,take}]));\n      }\n    })(0,fl,[]);\n    return stop;\n  }\n  function run(loose){\n    const rem=[];for(let d=1;d<=n;d++)rem[d]=cells[d].slice();\n    const res=[],unid=[];let nodes=0,best=null;\n    function dfs(d,sk){\n      if(++nodes>80000||(best&&sk>=best.sk))return false;\n      while(d<=n&&!rem[d].length)d++;\n      if(d>n){best={sk,res:res.slice(),unid:unid.slice()};return sk===0}\n      for(const lz of (loose?[false,true]:[false]))for(const t of keys){\n        const f=plans(rem,d,t.fl,t.zl,lz,(used,lo)=>{\n          const saved=used.map(u=>[u.day,rem[u.day]]);\n          used.forEach(u=>{rem[u.day]=rem[u.day].filter((_,i)=>!u.take.includes(i))});\n          res.push({d,k:t.k,loose:lo});\n          if(dfs(d,sk))return true;\n          res.pop();saved.forEach(x=>rem[x[0]]=x[1]);return false;\n        });\n        if(f)return true;\n      }\n      const sv=rem[d];unid.push(d+' ('+sv.join(' ')+')');rem[d]=[];\n      const r=dfs(d,sk+sv.length);unid.pop();rem[d]=sv;return r;\n    }\n    dfs(1,0);\n    return best||{res:[],unid:['toate zilele']};\n  }\n  const strict=run(false);\n  if(!strict.unid.length)return strict;\n  const lax=run(true);\n  return(lax.unid.length<strict.unid.length||lax.res.length>strict.res.length)?lax:strict;\n}\nfunction importBlock(b,luna,restore){\n  const m=luna-1,n=new Date(curYear,luna,0).getDate(),cells={};\n  for(let d=1;d<=n;d++)cells[d]=trainsOf(b.dayCodes[d]);\n  for(let d=1;d<=n;d++){const o=gd(m,d);if(o.src||(o.overflow&&/continuare|\u00eenceput/.test(o.note||''))){db[m][d]=blankDay();db[m][d].supp=o.supp}}\n  const sol=solveCells(cells,n),by={},loose={};\n  sol.res.forEach(r=>{(by[r.d]=by[r.d]||[]).push(r.k);if(r.loose)loose[r.d]=1});\n  let ok=0;\n  Object.keys(by).forEach(d=>{\n    const ks=by[d].sort((x,y)=>x-y),dd=gd(m,+d);\n    dd.src=ks.map(lbl).join('+');dd.snap=snapOf(ks);clearSupp(m,+d);ok+=ks.length;\n  });\n  for(let d=1;d<=n;d++){\n    if(cells[d].length)continue;\n    const dd=gd(m,d),codes=(b.dayCodes[d]||[]).map(t=>t.toUpperCase());\n    const hit=codes.find(c=>/^[A-Z]{1,6}$/.test(c)&&TN[c]&&TN[c].segmente&&TN[c].segmente.length);\n    if(hit&&!dd.src){dd.src=hit;dd.snap=snapOf([hit]);clearSupp(m,d);ok++;by[d]=[hit];continue}\n    if(!dd.src&&!dd.tn){if(codes.includes('CO'))dd.note='Concediu';else if(codes.includes('CM'))dd.note='CM';else if(codes.includes('TL'))dd.note='TL'}\n  }\n  if(restore)restore();\n  curM=m;recalcAll();save();renderTabs();renderTable();\n  const lines=[];\n  for(let d=1;d<=n;d++)if(cells[d].length||(by[d]&&by[d].some(k=>typeof k==='string')))lines.push(String(d).padStart(2,'0')+': '+(cells[d].length?cells[d].join(' '):'cod')+' \u2192 '+(by[d]?by[d].map(lbl).join('+')+(loose[d]?' \u2248':''):'(continuare / neidentificat)'));\n  return{ok,neid:sol.unid,lines,nLoose:Object.keys(loose).length};\n}\nasync function openPreia(){\n  document.getElementById('preiaLuna').value=curM+1;\n  let nm='';try{nm=memberNameP()||localStorage.getItem('pontaj_nume')||(JSON.parse(localStorage.getItem('pontaj_names')||'[]')[0])||''}catch(e){}\n  document.getElementById('preiaNume').value=nm;\n  document.getElementById('preiaOverlay').classList.add('open');\n  document.getElementById('preiaDocs').textContent='Se \u00eencarc\u0103...';\n  const re0=document.getElementById('preiaRol');if(re0)re0.textContent='Rolul (mecanic / \u0219ef tren / v\u00e2nz\u0103tor bilete) se alege automat dup\u0103 numele t\u0103u din fi\u0219\u0103.';\n  const [a,b]=await Promise.all([ghRaw('data/mecanici/index.json'),ghRaw('data/conductori/index.json')]);\n  PREIA_DOCS=[];\n  (Array.isArray(a)?a:[]).forEach(d=>PREIA_DOCS.push(Object.assign({},d,{_cat:'mecanici'})));\n  (Array.isArray(b)?b:[]).forEach(d=>PREIA_DOCS.push(Object.assign({},d,{_cat:'conductori'})));\n  fillPreiaLuni();\n}\nfunction mergePersonP(list){\n  const out=[],groups={},order=[];\n  list.forEach(t=>{\n    const nm=t.b.name||'';\n    if(/^Bloc \\d+/.test(nm)||!Array.isArray(t.b.days)){out.push({pos:order.length,t});order.push(1);return}\n    const key=t.doc._cat+'|'+t.b.role+'|'+toksP(nm).sort().join(' ');\n    if(!groups[key]){groups[key]={pos:order.length,items:[]};order.push(1)}\n    groups[key].items.push(t);\n  });\n  Object.keys(groups).forEach(k=>{\n    const g=groups[k],its=g.items;\n    if(its.length<2||new Set(its.map(x=>x.doc.id)).size!==its.length){its.forEach(t=>out.push({pos:g.pos,t}));return}\n    its.sort((a,b)=>(new Date(b.doc.uploadedAt)||0)-(new Date(a.doc.uploadedAt)||0)); // cea mai nou\u0103 \u00eent\u00e2i\n    const dayCodes={};\n    for(let d=1;d<=31;d++){dayCodes[d]=[];for(const t of its){if(t.b.days.indexOf(d)>=0){dayCodes[d]=(t.b.dayCodes[d]||[]).slice();break}}}\n    out.push({pos:g.pos,t:{b:Object.assign({},its[0].b,{dayCodes,merged:true}),doc:its[0].doc,docs:its.map(x=>x.doc)}});\n  });\n  out.sort((a,b)=>a.pos-b.pos);\n  return out.map(x=>x.t);\n}\nfunction roleOfBlock(b,doc){\n  const r=String(b&&b.role||'');\n  if(/sef/i.test(normS(r)))return 'sefi';\n  if(/bilete/i.test(normS(r)))return 'vanzatori';\n  if(/mecanic/i.test(normS(r)))return 'mecanici';\n  return doc&&doc._cat==='mecanici'?'mecanici':null;\n}\nasync function preiaNume(name){\n  const luna=parseInt(document.getElementById('preiaLuna').value);\n  const key=parseInt(document.getElementById('preiaLunaFisa').value,10);\n  const docs=docsLoc(key),lbl=EMXLuni.labelOf(key);\n  if(!docs.length){alert('Nu exist\u0103 fi\u0219e pentru '+lbl+'!');return}\n  if(!luna||luna<1||luna>12){alert('Luna invalid\u0103!');return}\n  setPreiaStatus('\u23f3 Caut \u00een '+docs.length+(docs.length===1?' fi\u0219\u0103':' fi\u0219e')+' din '+lbl+'...','var(--yel)');\n  const q=normS(name).split(' ');\n  const datas=await Promise.all(docs.map(d=>ghRaw('data/'+d._cat+'/'+d.id+'.json').then(x=>({d,x})).catch(()=>({d,x:null}))));\n  const found0=[];let unread=0;\n  datas.forEach(({d,x})=>{\n    if(!x||!x.rows){unread++;return}\n    splitBlocksStructured(x.rows).forEach(b=>found0.push({b,doc:d}));\n  });\n  const found=findPersonP(mergePersonP(findPersonP(found0,name)),name);\n  if(!found.length){setPreiaStatus('\u274c Nu g\u0103sesc numele \"'+name+'\" \u00een cele '+docs.length+(docs.length===1?' fi\u0219\u0103':' fi\u0219e')+' din '+lbl+':\\n'+docs.map(d=>'\u2022 '+d.filename).join('\\n')+(unread?'\\n\u26a0 '+unread+' fi\u0219e nu au putut fi citite.':''),'var(--red)');return}\n  found.sort((a,b)=>Math.abs(normS(a.b.name).length-normS(name).length)-Math.abs(normS(b.b.name).length-normS(name).length));\n  const c0=found[0].b;\n  const autoRole=roleOfBlock(c0,found[0].doc);\n  if(autoRole&&autoRole!==ROLE)switchScope(autoRole,LOC);\n  const rolEl=document.getElementById('preiaRol');if(rolEl)rolEl.textContent='Rol detectat din fi\u0219\u0103: '+ROLES[ROLE];\n  if(!Object.keys(SHAREDS||{}).length)await loadShared();\n  const chosen=pickPreiaSet(c0,found[0].doc.filename,luna);\n  if(IS_ADMIN&&chosen){const loc=chosen.key.includes('|')?chosen.key.split('|')[1]:DEF_LOC;if(normL(loc)!==normL(LOC))switchScope(ROLE,loc)}\n  const saved=TN;\n  if(chosen)TN={...chosen.set};else if(!ghToken)TN={...SHARED,...TN};\n  const nUsed=Object.keys(TN).length;\n  if(!nUsed){TN=saved;setPreiaStatus('\u274c Nu exist\u0103 turnusuri pentru '+RL()+'. Adaug\u0103-le din \u2699 Turnus-uri sau alege alt rol de mai sus.','var(--red)');return}\n  let r;try{r=importBlock(c0,luna,()=>{TN=saved})}finally{TN=saved}\n  const usedLbl=chosen?ROLES[ROLE]+' \u00b7 '+(chosen.key.includes('|')?chosen.key.split('|')[1]:DEF_LOC):RL();\n  let msg=`\u2705 ${c0.name} (${found[0].doc.filename.replace(/\\.pdf$/i,'')}): ${r.ok} turnusuri puse \u00een ${MO[luna-1]} ${curYear}.\\n\u2139 Turnusuri folosite \u2014 ${usedLbl}: ${nUsed} (${ghToken?'ale tale':'publicate de administrator + ale tale; la acela\u0219i cod se folose\u0219te al t\u0103u'}).`;\n  if(found[0].docs&&found[0].docs.length>1)msg+=`\\n\u2139 Fi\u0219e combinate: ${found[0].docs.map(x=>x.filename.replace(/\\.pdf$/i,'')).join(' + ')} (fiecare zi din fi\u0219a cea mai nou\u0103 care o con\u021bine).`;\n  if(found.length>1)msg+=`\\n\u2139 Am mai g\u0103sit \u0219i: ${found.slice(1).map(x=>x.b.name+' ('+x.doc.filename.replace(/\\.pdf$/i,'')+')').join(', ')}`;\n  if(r.nLoose)msg+=`\\n\u2248 ${r.nLoose} ${r.nLoose===1?'turnus potrivit':'turnusuri potrivite'} aproximativ (\u00een fi\u0219\u0103 lipsesc unele trenuri) \u2014 marcate cu \u2248, verific\u0103-le.`;\n  if(unread)msg+=`\\n\u26a0 ${unread} fi\u0219e din lun\u0103 nu au putut fi citite.`;\n  msg+='\\n\\nCitit din fi\u0219\u0103:\\n'+r.lines.join('\\n');\n  if(r.neid.length)msg+=`\\n\u26a0 Zile f\u0103r\u0103 turnus potrivit (verific\u0103 manual): ${r.neid.join(', ')}`;\n  setPreiaStatus(msg);\n}";
+  function aziNew(){
+    var old = document.getElementById('azi');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var oc = document.getElementById('azi-css'); if (oc && oc.parentNode) oc.parentNode.removeChild(oc);
+    if (!document.getElementById('actions')) return;
+    try { (function(){ /* ===== Cardul „Azi / Mâine / Poimâine” de pe prima pagină =====
+   Arată, pentru numele introdus la prima intrare: trenul, Prezentarea/Remizarea și colegii.
+   Logica de calcul e copiată identic din Fișa de lucru (fisalucru.html), ca să dea aceleași rezultate. */
+(function(){
+  'use strict';
+  var GH_OWNER = 'vladynitu1', GH_REPO = 'vladynitu1.github.io', GH_BRANCH = 'main', DATA_DIR = 'data', TOKEN_KEY = 'emx_gh_token';
+  var CATS = { conductori:'Conductori', mecanici:'Mecanici' };
+
+  /* ---- citire date: întâi de pe site (fără limită GitHub), apoi API/CDN ---- */
+  function getToken(){ try { return localStorage.getItem(TOKEN_KEY) || ''; } catch(e){ return ''; } }
+  function encodePath(p){ return p.split('/').map(encodeURIComponent).join('/'); }
+  var _jc = {};
+  function getJson(path){
+    if (_jc[path]) return _jc[path];
+    return (_jc[path] = (async function(){
+      try {
+        var r = await fetch(path + '?t=' + Math.floor(Date.now() / 60000), { cache:'no-cache' });
+        if (r.status === 404) return null;
+        if (r.ok) { try { return await r.json(); } catch(e){} }
+      } catch(e){}
+      try {
+        var h = { Accept:'application/vnd.github.raw' }, tk = getToken(); if (tk) h.Authorization = 'Bearer ' + tk;
+        var a = await fetch('https://api.github.com/repos/' + GH_OWNER + '/' + GH_REPO + '/contents/' + encodePath(path) + '?ref=' + GH_BRANCH, { cache:'no-store', headers:h });
+        if (a.status === 404) return null;
+        if (a.ok) return JSON.parse(await a.text());
+      } catch(e){}
+      try {
+        var c = await fetch('https://raw.githubusercontent.com/' + GH_OWNER + '/' + GH_REPO + '/' + GH_BRANCH + '/' + path + '?t=' + Date.now(), { cache:'no-store' });
+        if (c.ok) return await c.json();
+      } catch(e){}
+      return null;
+    })());
+  }
+
+  /* ---- logica din Fișa de lucru (copiată) ---- */
+function normalize(s){
+  return (s||'').toLowerCase()
+    .replace(/[ăâ]/g,'a').replace(/î/g,'i').replace(/ș/g,'s').replace(/ț/g,'t');
+}
+
+function rowsToText(rows){
+  return rows.map(r => r.items.map(i=>i.str).join(' ')).join('\n');
+}
+
+// ---- Split positioned rows into per-employee blocks, with a day->codes map ----
+
+function splitBlocksStructured(rows){
+  const blocks = [];
+  let current = null;
+
+  function isHeaderRow(items){
+    const strs = items.map(i=>i.str);
+    const nrZile = strs.filter(s=>/^\d{1,2}$/.test(s)).length;
+    if(nrZile < 15) return false;
+    if(strs.includes('Data')) return true;
+    // Unele persoane nu au „Data” în antet, ci „CO inceput luna NN” în aceeași celulă:
+    // fără asta, persoana respectivă se lipea de blocul celei de dinainte (nume + trenuri amestecate).
+    return strs.some(s => /inceput/i.test(s)) && strs.some(s => /^luna$/i.test(s) || /inceput.*luna/i.test(s));
+  }
+  function isTimeRow(items){
+    const timeLike = items.filter(i=>/^\d{1,2}:\d{2}$/.test(i.str) || /^\d::\d{2}$/.test(i.str)).length;
+    return items.length > 0 && (timeLike / items.length) > 0.5;
+  }
+  function isCoStartRow(items){
+  const strs = items.map(i=>i.str);
+  return (strs.includes('inceput') && strs.includes('luna')) ||
+    strs.some(s => /inceput/i.test(s) && /luna/i.test(s));
+}
+
+  rows.forEach(row=>{
+    if(isHeaderRow(row.items)){
+      if(current) blocks.push(current);
+      let dayTokens = row.items.filter(i=>/^\d{1,2}$/.test(i.str))
+        .map(i=>({ x: i.x, w: i.w, str: i.str, day: parseInt(i.str, 10) }))
+        .filter(i=>i.day >= 1 && i.day <= 31);
+      // antetul „CO inceput luna 18” are un număr în plus în stânga zilei 1: îl scoatem din coloanele zilelor
+      { const i1 = dayTokens.findIndex((t,k)=>t.day===1 && dayTokens[k+1] && dayTokens[k+1].day===2);
+        if(i1 > 0) dayTokens = dayTokens.slice(i1); }
+      current = { headerRow: row, dayTokens, codeRows: [], allRows: [] };
+    } else if(current){
+      current.allRows.push(row);
+      if(!isTimeRow(row.items) && !isCoStartRow(row.items)){
+        current.codeRows.push(row);
+      }
+    }
+  });
+  if(current) blocks.push(current);
+
+  return blocks.map((b, idx)=>{
+    const colX = b.dayTokens.map(t=>t.x + (t.w||0)/2);
+    const colDay = b.dayTokens.map(t=>t.day);
+    const n = colX.length;
+    let gap = n > 1 ? (colX[n-1] - colX[0]) / (n-1) : 20;
+
+    const dayCodes = {};
+    for(let d=1; d<=31; d++) dayCodes[d] = [];
+
+    const allText = rowsToText(b.allRows);
+    const NON_NAME = new Set(['efect','Serv','Prenume','Nume','Data','ore','Total','crt','Nr','Sc','ASC','Reg','Reg.','Auto','Festive','Mecanic','Sef','tren','bilete','V','CO','L','ITS','SSM','SU','TL','CM','VPP','SMM']);
+    function isAllCapsCode(t){
+      // Codurile SCURTE din grafic (TL, CO, L, CM, R etc.) sunt scrise doar cu MAJUSCULE și au
+      // cel mult 2 litere. Codurile mai lungi, tot cu majuscule (SSM, VPP, ASC, ITS, SMM...), sunt
+      // cunoscute și adăugate explicit în NON_NAME mai sus, nu mai sunt „ghicite" după lungime.
+      // NU mai tratăm orice token 100% majuscul ca fiind cod, indiferent de lungime, pentru că în
+      // unele fișiere (ex. Brasov-Bucuresti, Cluj) și NUMELE angajaților sunt scrise integral cu
+      // MAJUSCULE (ex. "RADU", "NELUTA", "CHIFOR", "SUCEAVA", "POPA", "TUDORACHE") — un prag de
+      // lungime le desparte corect de coduri, pentru că niciun nume real din aceste fișiere nu are
+      // 1-2 litere.
+      const letters = t.replace(/[^a-zA-ZăâîșțĂÂÎȘȚ]/g, '');
+      return letters.length > 0 && letters.length <= 2 && letters === letters.toUpperCase();
+    }
+    function isLabelToken(t){
+      if(NON_NAME.has(t)) return true;
+      if(isAllCapsCode(t)) return true;
+      const words = t.split(/\s+/).filter(Boolean);
+      return words.length > 0 && words.every(w => NON_NAME.has(w) || isAllCapsCode(w));
+    }
+    function firstNameToken(tokens){
+      for(const t of tokens){
+        if(/\d/.test(t)) continue;
+        if(isLabelToken(t)) continue;
+        if(t.length < 2) continue;
+        return t;
+      }
+      return '';
+    }
+    // Numele lungi (ex. "RADULESCU", "CRISTIAN") depășesc lățimea celulei din PDF și
+    // se rup pe o a doua linie fizică ("RADUL" / "ESCU"), care ajunge într-un rând
+    // (y-cluster) DIFERIT de restul rândului (codurile zilnice + "Festive"/orele totale).
+    // Vechea logică citea un singur rând (cel cu "Festive") și lua doar fragmentul rămas
+    // acolo — de-asta ieșeau nume ca "CRISTI" sau "ESCU CRISTI" în loc de "RADULESCU CRISTIAN".
+    // Noua logică scanează coloana Nume/Prenume (imediat la stânga zilei 1) pe toate
+    // rândurile blocului, de la început până la rândul de rol ("Sef tren"/"Mecanic"/"V bilete"),
+    // și reasamblează fragmentele în ordine: tot ce e până la (și inclusiv) rândul cu "Festive"
+    // e numele de familie, tot ce urmează e prenumele. Fragmentele se lipesc fără spațiu,
+    // pentru că o linie ruptă e continuarea aceluiași cuvânt, nu un cuvânt nou.
+    const nameColMaxX = (n > 1 && colX.length) ? (colX[0] - gap * 0.6) : 115;
+    function isNameFragment(t){
+      if(!t) return false;
+      if(/\d/.test(t)) return false;
+      // Respinge etichete cunoscute, inclusiv varianta combinată "Serv efect" (eticheta
+      // verticală a coloanei apare uneori ca un singur token cu spațiu, alteori ca două
+      // separate) — dar NU folosim isAllCapsCode aici, ca să nu respingem un fragment de
+      // nume legitim de 2 litere (ex. "AN" din "CRISTIAN").
+      const words = t.split(/\s+/).filter(Boolean);
+      if(words.length > 0 && words.every(w => NON_NAME.has(w) || /^efect?$/i.test(w))) return false; // "Serv efec" (fără t) apare la capăt de pagină
+      const letters = t.replace(/[^a-zA-ZăâîșțĂÂÎȘȚ]/g, '');
+      return letters.length >= 1;
+    }
+    let roleRowIdx = b.allRows.length;
+    for(let i=0;i<b.allRows.length;i++){
+      // Verificăm textul ÎNTREGULUI rând, nu doar tokenii individuali: în funcție de PDF,
+      // "Sef tren" / "V bilete II" pot ieși ca un singur token combinat SAU ca tokeni separați
+      // ("Sef" + "tren"), iar o verificare doar pe tokeni exacți ratează varianta combinată.
+      const rowText = b.allRows[i].items.map(it=>it.str).join(' ');
+      const isRoleRow = /Sef\s*tren/i.test(rowText) || /Mecanic/i.test(rowText) || /bilete/i.test(rowText);
+      if(isRoleRow){ roleRowIdx = i; break; }
+    }
+    let festiveRowIdx = -1;
+    for(let i=0;i<roleRowIdx;i++){
+      if(b.allRows[i].items.some(it=>it.str === 'Festive')){ festiveRowIdx = i; break; }
+    }
+    const surnameFrags = [], firstnameFrags = [], nameRows = [];
+    for(let i=0;i<roleRowIdx;i++){
+      const frags = b.allRows[i].items.filter(it=>it.x < nameColMaxX).map(it=>it.str).filter(isNameFragment);
+      if(frags.length === 0) continue;
+      nameRows.push({ i, n: frags.length });
+      if(festiveRowIdx === -1 || i <= festiveRowIdx) surnameFrags.push(...frags);
+      else firstnameFrags.push(...frags);
+    }
+    // Variantă de fișă în care PRENUMELE e chiar pe rândul „Festive” și nu mai urmează nimic după el
+    // (ex. PARASCHIV / DENISA): rândul acela e prenumele, nu continuarea numelui de familie.
+    if(firstnameFrags.length === 0 && festiveRowIdx !== -1 && nameRows.length >= 2 && nameRows[nameRows.length-1].i === festiveRowIdx){
+      firstnameFrags.push(...surnameFrags.splice(surnameFrags.length - nameRows[nameRows.length-1].n));
+    }
+
+    // Numele e pe rânduri de sub „Festive” (nimic înainte): primul rând e numele de familie, restul prenumele
+    // (ex. TUDOR / DUMITRU), altfel ieșeau lipite: „TUDORDUMITRU”.
+    if(surnameFrags.length === 0 && firstnameFrags.length > 0 && nameRows.length >= 2){
+      surnameFrags.push(...firstnameFrags.splice(0, nameRows[0].n));
+    }
+    const surname = surnameFrags.join('');
+    const firstname = firstnameFrags.join('');
+    const name = (surname || firstname) ? (surname + ' ' + firstname).trim() : ('Bloc ' + (idx+1) + ' (nume neidentificat)');
+
+    let role = 'Necunoscut';
+    if(/Sef\s*tren/i.test(allText)) role = 'Șef tren';
+    else if(/V\s*bilete\s*II/i.test(allText)) role = 'Vânzător bilete II';
+    else if(/V\s*bilete\s*I\b/i.test(allText)) role = 'Vânzător bilete I';
+    else if(/Mecanic/i.test(allText)) role = 'Mecanic';
+
+    const excludeTokens = new Set([surname, firstname, ...surnameFrags, ...firstnameFrags, 'Festive'].filter(Boolean));
+
+    if(n > 1){
+      const maxGapAllowed = gap * 0.75;
+      b.codeRows.forEach(row=>{
+        row.items.forEach(item=>{
+          if(excludeTokens.has(item.str)) return;
+          const x = item.x + (item.w||0)/2;
+          let bestDay = -1, bestDist = Infinity;
+          for(let k=0;k<n;k++){
+            const dist = Math.abs(x - colX[k]);
+            if(dist < bestDist){ bestDist = dist; bestDay = colDay[k]; }
+          }
+          if(bestDay === -1 || bestDist > maxGapAllowed) return;
+          dayCodes[bestDay].push(item.str);
+        });
+      });
+    }
+
+    return { id: idx, name, role, dayCodes, days: colDay.slice(), text: allText };
+  }).filter(b => b.text.trim().length > 0);
+}
+
+const TRAIN_RE = /^\d{3,6}(\/\d+)?$/;
+function normTok(s){ return String(s||'').replace(/\s*\*+\s*$/,'').trim(); }
+function roleKey(role){
+  if(/mecanic/i.test(role||'')) return 'mecanici';
+  if(/[sș]ef\s*tren/i.test(role||'')) return 'sefi';
+  if(/bilete/i.test(role||'')) return 'vanzatori';
+  return null;
+}
+function t2m(s){ const r = String(s||'').trim().match(/^(\d{1,3})[:\.](\d{2})$/); return r ? (+r[1])*60 + (+r[2]) : -1; }
+function turnusZile(sg){
+  let cur=0, end=0, any=false;
+  (sg||[]).forEach(s=>{
+    const a=t2m(s.prez), b=t2m(s.iesire); if(a<0||b<0) return; any=true;
+    let st=a; while(st<cur) st+=1440; let en=b; while(en<=st) en+=1440; cur=en; end=en;
+  });
+  return any ? Math.max(1, Math.ceil(end/1440)) : 3;
+}
+// Nota turnusului: grupurile de trenuri (câte un grup pe segment) se despart cu " / "
+function turnusDefs(set){
+  const defs = [];
+  Object.keys(set||{}).forEach(k=>{
+    const t = set[k], segs = (t && t.segmente) || [];
+    const note = String((t && t.note) || '').replace(/(\d)\/(\d{3,})/g, '$1 / $2');
+    const groups = note.split(/\s+\/\s*|\s*\/\s+/).map(g => g.split(/\s+/).map(normTok).filter(x => TRAIN_RE.test(x)));
+    const fl = [], segOf = [];
+    groups.forEach((g, gi) => g.forEach(c => { fl.push(c.toLowerCase()); segOf.push(gi); }));
+    if(!fl.length || !segs.length) return;
+    let sg, first, last;
+    if(groups.length === segs.length){
+      sg = segs.map(x => ({ prez: x.prez, iesire: x.iesire }));
+      first = groups.map(() => -1); last = groups.map(() => -1);
+      segOf.forEach((gi, fi) => { if(first[gi] < 0) first[gi] = fi; last[gi] = fi; });
+    } else {
+      // nota nu are tot atâtea grupuri cât segmente: tratăm turnusul ca un tot (prima prezentare / ultima remizare)
+      sg = [{ prez: segs[0].prez, iesire: segs[segs.length-1].iesire }];
+      for(let i=0;i<segOf.length;i++) segOf[i] = 0;
+      first = [0]; last = [fl.length-1];
+    }
+    defs.push({ k, fl, segOf, sg, first, last, zl: turnusZile(segs), navS: t.navS, navE: t.navE });
+  });
+  return defs.sort((a,b) => b.fl.length - a.fl.length);
+}
+// Potrivește trenurile din fiecare zi cu turnusurile (aceeași logică ca "Preia din fișă" din Pontaj)
+function solveTurnusuri(cells, n, defs){
+  const rem = []; for(let d=1; d<=n; d++) rem[d] = cells[d].slice();
+  const res = [], unid = []; let nodes = 0, best = null;
+  function plans(d, t, cb){
+    let stop = false;
+    (function go(o, left, used){
+      if(stop) return;
+      if(!left.length){ if(cb(used)) stop = true; return; }
+      if(o >= t.zl) return; const day = d + o; if(day > n) return;
+      const c = rem[day], m = c.length;
+      for(let mask=(1<<m)-1; mask>=1 && !stop; mask--){
+        const lf = left.slice(), take = []; let ok = true;
+        for(let i=0; i<m && ok; i++) if(mask>>i & 1){
+          const j = lf.findIndex(f => t.fl[f] === c[i].c);
+          if(j < 0) ok = false; else { take.push({ i, f: lf[j], oi: c[i].oi }); lf.splice(j, 1); }
+        }
+        if(ok) go(o+1, lf, used.concat([{ day, take }]));
+      }
+    })(0, t.fl.map((_, i) => i), []);
+    return stop;
+  }
+  function dfs(d, sk){
+    if(++nodes > 80000 || (best && sk >= best.sk)) return false;
+    while(d <= n && !rem[d].length) d++;
+    if(d > n){ best = { sk, res: res.slice(), unid: unid.slice() }; return sk === 0; }
+    for(const t of defs){
+      const f = plans(d, t, used => {
+        const saved = used.map(u => [u.day, rem[u.day]]);
+        used.forEach(u => { const ti = u.take.map(x => x.i); rem[u.day] = rem[u.day].filter((_, i) => !ti.includes(i)); });
+        res.push({ d, k: t.k, used });
+        if(dfs(d, sk)) return true;
+        res.pop(); saved.forEach(x => rem[x[0]] = x[1]); return false;
+      });
+      if(f) return true;
+    }
+    const sv = rem[d]; unid.push(d); rem[d] = [];
+    const r = dfs(d, sk + sv.length); unid.pop(); rem[d] = sv; return r;
+  }
+  dfs(1, 0);
+  return best || { res: [], unid: [] };
+}
+// ann[zi][indexul tokenului în dayCodes] = { k: turnus, prez?, rem? }
+
+/* ---- Unește aceeași persoană din mai multe fișe ale aceleiași luni (ex. „01-12 Decembrie” + „13-31 Decembrie”) ----
+   Fiecare zi se ia din fișa cea mai nouă care o acoperă (coloana zilei există în antet); zilele acoperite doar de fișa
+   veche rămân de acolo. Rezultatul e un singur program 1-31 pentru persoană. */
+function mergePersonBlocks(list){
+  const out = [], groups = {}, order = [];
+  list.forEach(t => {
+    const nm = t.block.name || '';
+    if(/^Bloc \d+/.test(nm) || !Array.isArray(t.block.days)){ out.push({ pos: order.length, t }); order.push(1); return; }
+    const toks = normalize(nm).replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
+    const key = t.cat + '|' + t.block.role + '|' + toks;
+    if(!groups[key]){ groups[key] = { pos: order.length, items: [] }; order.push(1); }
+    groups[key].items.push(t);
+  });
+  Object.keys(groups).forEach(k => {
+    const g = groups[k], its = g.items;
+    const ids = new Set(its.map(x => x.doc.id));
+    if(its.length < 2 || ids.size !== its.length){ its.forEach(t => out.push({ pos: g.pos, t })); return; }
+    its.sort((a, b) => (new Date(b.doc.uploadedAt) || 0) - (new Date(a.doc.uploadedAt) || 0));   // cea mai nouă întâi
+    const dayCodes = {};
+    for(let d = 1; d <= 31; d++){
+      dayCodes[d] = [];
+      for(const t of its){ if(t.block.days.indexOf(d) >= 0){ dayCodes[d] = (t.block.dayCodes[d] || []).slice(); break; } }
+    }
+    const newest = its[0];
+    const block = Object.assign({}, newest.block, { dayCodes, merged: true });
+    out.push({ pos: g.pos, t: { block, cat: newest.cat, doc: newest.doc, docs: its.map(x => x.doc) } });
+  });
+  out.sort((a, b) => a.pos - b.pos);
+  return out.map(x => x.t);
+}
+
+function buildAnnotation(block, set){
+  const defs = turnusDefs(set); if(!defs.length) return null;
+  const cells = [];
+  for(let d=1; d<=31; d++){
+    cells[d] = [];
+    (block.dayCodes[d] || []).forEach((tok, oi) => { const c = normTok(tok); if(TRAIN_RE.test(c)) cells[d].push({ c: c.toLowerCase(), oi }); });
+  }
+  const sol = solveTurnusuri(cells, 31, defs), byK = {}; defs.forEach(t => byK[t.k] = t);
+  const ann = {};
+  sol.res.forEach(r => {
+    const t = byK[r.k];
+    r.used.forEach(u => u.take.forEach(x => {
+      const si = t.segOf[x.f], sg = t.sg[si], a = { k: t.k, ord: r.d * 1000 + x.f };
+      if(sg && t.first[si] === x.f && sg.prez) a.prez = sg.prez;
+      if(sg && t.last[si] === x.f && sg.iesire) a.rem = sg.iesire;
+      const hasNav = v => v && (String(v.n || '').trim() || String(v.o || '').trim() || String(v.s || '').trim());
+      if(si === 0 && t.first[si] === x.f && hasNav(t.navS)) a.navS = t.navS;
+      if(si === t.sg.length - 1 && t.last[si] === x.f && hasNav(t.navE)) a.navE = t.navE;
+      (ann[u.day] = ann[u.day] || {})[x.oi] = a;
+    }));
+  });
+  return { ann, unid: sol.unid };
+}
+
+function trainEntriesForDay(block, day, A){
+  const out = [];
+  (block.dayCodes[day] || []).forEach((tok, oi) => { if(/\d/.test(tok)) out.push({ code: tok, oi }); });
+  // trenurile potrivite cu un turnus se afișează în ordinea din turnus (PDF-ul le poate lista altfel)
+  const ann = A && A.ann && A.ann[day];
+  if(ann){
+    const slots = out.map((e, i) => i).filter(i => ann[out[i].oi]);
+    const sorted = slots.map(i => out[i]).sort((a, b) => ann[a.oi].ord - ann[b.oi].ord);
+    slots.forEach((i, j) => { out[i] = sorted[j]; });
+  }
+  return out;
+}
+// Ca dayRangeLabel, dar trenurile deja potrivite cu un turnus rămân pe ziua lor (nu se mai contopesc "x/x+1")
+function dayRangeLabelA(block, day, code, oi, A){
+  const ann = A && A.ann;
+  const isAnn = (d, i) => !!(ann && ann[d] && ann[d][i]);
+  if(isAnn(day, oi)) return String(day);
+  const norm = c => (c||'').toLowerCase();
+  // Tren de noapte = ultimul cod al zilei X și primul cod al zilei X+1 (pleacă seara, ajunge după miezul nopții).
+  // Dacă doar se repetă aceleași trenuri în două zile la rând (ex. 25 și 26), sunt ture separate, nu un singur tren.
+  const nums = d => { const r = []; (block.dayCodes[d] || []).forEach((c, i) => { if(/\d/.test(c)) r.push({ c: norm(c), i }); }); return r; };
+  const cur = nums(day), nx = nums(day + 1), pv = nums(day - 1), k = norm(code);
+  const isNext = cur.length && cur[cur.length-1].c === k && nx.length && nx[0].c === k && !isAnn(day+1, nx[0].i);
+  const isPrev = cur.length && cur[0].c === k && pv.length && pv[pv.length-1].c === k && !isAnn(day-1, pv[pv.length-1].i);
+  if(isNext) return day + '/' + (day+1);
+  if(isPrev) return (day-1) + '/' + day;
+  return String(day);
+}
+
+  /* ---- turnuri (Prezentare / Remizare), ca în Fișa de lucru ---- */
+  var _turnusSetsCache = {}, TRAIN_TIMES = {}, LOCNAMES = [];
+  function nrmL(s){ return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+  function addLocName(l){ l = String(l || '').trim(); if (l && LOCNAMES.indexOf(l) < 0) LOCNAMES.push(l); }
+
+  function fileLoc(filename){
+    var n = nrmL(filename), best = null;
+    LOCNAMES.forEach(function(l){ if (nrmL(l) && n.indexOf(nrmL(l)) >= 0 && (!best || l.length > best.length)) best = l; });
+    return best;
+  }
+  function annScore(A){ var c = 0; if (A && A.ann) Object.keys(A.ann).forEach(function(d){ c += Object.keys(A.ann[d] || {}).length; }); return c; }
+  /* Fișa are punctul în nume („… cluj.pdf”) -> doar setul acelui punct. Fără punct în nume (ex. „Decembrie”, comună
+     București + Brașov) -> încearcă toate seturile rolului și îl ia pe cel care se potrivește cel mai bine persoanei. */
+  function pickAnn(rk, sets, filename, block){
+    var loc = fileLoc(filename), keys;
+    if (loc) keys = [nrmL(loc) === 'bucuresti' ? rk : rk + '|' + loc];
+    else keys = Object.keys(sets).filter(function(k){ return k === rk || k.indexOf(rk + '|') === 0; }).sort(function(a, b){ return a === rk ? -1 : b === rk ? 1 : a < b ? -1 : 1; });
+    var best = null, bs = -1;
+    keys.forEach(function(k){
+      if (!sets[k] || !Object.keys(sets[k]).length) return;
+      var A = buildAnnotation(block, sets[k]), sc = annScore(A);
+      if (sc > bs) { best = A; bs = sc; }
+    });
+    return best;
+  }
+  function addTimes(set){ Object.keys(set || {}).forEach(function(k){ ((set[k] || {}).trene || []).forEach(function(t){ var n = String(t.nr || '').trim(); if (n && (t.pl || t.op || t.so || t.os)) TRAIN_TIMES[n] = t; }); }); }
+  function trTimes(code){ var c = String(code || '').replace(/\s*\*+\s*$/, '').trim(); return TRAIN_TIMES[c] || TRAIN_TIMES[c.split('/')[0]] || null; }
+  async function ghFetchOwnPontaj(){
+    var token = getToken(); if (!token) return null;
+    try {
+      var res = await fetch('https://api.github.com/repos/' + GH_OWNER + '/Vlad/contents/turnusuri.json?t=' + Date.now(),
+        { cache:'no-store', headers:{ Accept:'application/vnd.github.raw', Authorization:'Bearer ' + token } });
+      if (!res.ok) return null;
+      return JSON.parse(await res.text());
+    } catch(e){ return null; }
+  }
+  async function loadTurnusSets(year){
+    if (_turnusSetsCache[year]) return _turnusSetsCache[year];
+    var out = { mecanici:{}, sefi:{}, vanzatori:{} };
+    var sh = await getJson(DATA_DIR + '/turnusuri-partajate.json');
+    if (sh) { var S = sh.TNS || { mecanici: sh.TN || {} }; Object.keys(S).forEach(function(r){ out[r] = S[r] || {}; addTimes(out[r]); var i = r.indexOf('|'); if (i > 0) addLocName(r.slice(i + 1)); }); (sh.LOCS || []).forEach(addLocName); }
+    var own = await ghFetchOwnPontaj();
+    var y = own && own['cfr_' + year];
+    if (y) {
+      var X = y.TNX || {}, O = { mecanici: y.TN || {}, sefi: X.sefi || {}, vanzatori: X.vanzatori || {} };
+      Object.keys(y.TNL || {}).forEach(function(k){ O[k] = y.TNL[k]; var i = k.indexOf('|'); if (i > 0) addLocName(k.slice(i + 1)); });
+      Object.keys(O).forEach(function(r){ if (Object.keys(O[r] || {}).length) { out[r] = O[r]; addTimes(O[r]); } });
+    }
+    return (_turnusSetsCache[year] = out);
+  }
+
+  /* ---- încărcare luna: toate blocurile (persoanele) din fișe ---- */
+  var _monthCache = {};
+  function loadMonth(key){
+    if (_monthCache[key]) return _monthCache[key];
+    return (_monthCache[key] = (async function(){
+      var all = [], docsFound = 0;
+      for (var cat in CATS) {
+        var meta = await getJson(DATA_DIR + '/' + cat + '/index.json');
+        var docs = EMXLuni.filter(Array.isArray(meta) ? meta : [], key);
+        for (var i = 0; i < docs.length; i++) {
+          var data = await getJson(DATA_DIR + '/' + cat + '/' + docs[i].id + '.json');
+          var rows = data && Array.isArray(data.rows) ? data.rows : [];
+          if (!rows.length) continue;
+          docsFound++;
+          splitBlocksStructured(rows).forEach(function(b){ all.push({ block:b, cat:cat, doc:docs[i] }); });
+        }
+      }
+      return { all:mergePersonBlocks(all), docs:docsFound };
+    })());
+  }
+
+  /* ---- persoana: numele din formularul de la prima intrare ---- */
+  function memberName(){
+    try { var m = JSON.parse(localStorage.getItem('emx_member') || sessionStorage.getItem('emx_member') || 'null'); return m && m.n ? String(m.n) : ''; } catch(e){ return ''; }
+  }
+  function toks(s){ return normalize(s).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean); }
+  function findPerson(all, name){
+    var mt = toks(name), key = mt.slice().sort().join(' ');
+    if (!mt.length) return { hits:[] };
+    var hits = all.filter(function(t){ return toks(t.block.name).sort().join(' ') === key; });          // nume identic
+    if (!hits.length && mt.length >= 2) {
+      // fișa are numele mai scurt (ex. „NITU IONUT”, iar tu ai „Nitu Ionut Vladut”): același nume de familie + toate cuvintele din fișă se regăsesc la tine
+      var short = all.filter(function(t){ var bt = toks(t.block.name); return bt.length >= 2 && bt[0] === mt[0] && bt.every(function(x){ return mt.indexOf(x) >= 0; }); });
+      var best = 0; short.forEach(function(t){ best = Math.max(best, toks(t.block.name).length); });
+      hits = short.filter(function(t){ return toks(t.block.name).length === best; });
+    }
+    if (!hits.length && mt.length >= 2) hits = all.filter(function(t){ var bt = toks(t.block.name); return mt.every(function(x){ return bt.indexOf(x) >= 0; }); });   // fișa are numele mai lung
+    var names = {}; hits.forEach(function(t){ names[t.block.name] = 1; });
+    return { hits:hits, multi:Object.keys(names).length > 1 };
+  }
+  function crewFor(all, m, d, code){
+    var seen = {}, out = [];
+    all.forEach(function(o){
+      if (o === m || o.block.role === m.block.role) return;
+      if (!(o.block.dayCodes[d] || []).includes(code)) return;
+      var k = o.block.name + '|' + o.block.role; if (seen[k]) return; seen[k] = 1;
+      out.push({ name:o.block.name, role:o.block.role });
+    });
+    return out;
+  }
+
+  var DN = ['duminică','luni','marți','miercuri','joi','vineri','sâmbătă'];
+  var MS = ['ian','feb','mar','apr','mai','iun','iul','aug','sep','oct','noi','dec'];
+
+  function labelOf(dt, now){ return DN[dt.getDay()] + ', ' + dt.getDate() + ' ' + MS[dt.getMonth()] + (dt.getFullYear() !== (now || new Date()).getFullYear() ? ' ' + dt.getFullYear() : ''); }
+  /* nr. de zile de la azi până la data aleasă din calendar („AAAA-LL-ZZ”) */
+  function offsetOfDate(v){
+    var p = String(v || '').split('-'); if (p.length !== 3) return null;
+    var n = new Date();
+    var a = Date.UTC(+p[0], +p[1] - 1, +p[2]), b = Date.UTC(n.getFullYear(), n.getMonth(), n.getDate());
+    return isNaN(a) ? null : Math.round((a - b) / 86400000);
+  }
+  function isoOf(off){ var n = new Date(), d = new Date(n.getFullYear(), n.getMonth(), n.getDate() + off); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  /* ---- calculul pentru o zi (offset 0/1/2 sau față de azi pentru o dată aleasă) ---- */
+  async function compute(offset, nowDate){
+    var now = nowDate || new Date();
+    var dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    var res = { offset:offset, dt:dt, day:dt.getDate(), dateLabel:labelOf(dt, now) };
+    var name = memberName();
+    if (!name) { res.state = 'nomember'; return res; }
+    res.name = name;
+    var key = dt.getFullYear() * 12 + dt.getMonth();
+    res.monthLabel = EMXLuni.labelOf(key);
+    var M = await loadMonth(key);
+    if (!M.docs) { res.state = 'nofisa'; return res; }
+    var p = findPerson(M.all, name);
+    if (!p.hits.length) { res.state = 'notfound'; return res; }
+    if (p.multi) { res.state = 'multi'; return res; }
+    var m = p.hits[0]; res.person = m.block.name; res.role = m.block.role;
+    m.ann = null;
+    var rk = roleKey(m.block.role);
+    var sets = await loadTurnusSets(EMXLuni.info(m.doc).y);
+    if (rk) { var A0 = pickAnn(rk, sets, m.doc.filename || '', m.block); if (A0) m.ann = A0; }
+    var entries = trainEntriesForDay(m.block, res.day, m.ann);
+    entries = entries.filter(function(e){ return !(e.code.length > 14 && /\s/.test(e.code)); });   // ignoră texte lungi din subsolul PDF-ului (ex. „PROGRAM LUCRU ... NORMA 160”)
+    if (!entries.length) { res.state = 'free'; return res; }
+    res.state = 'ok';
+    res.trains = entries.map(function(e){
+      var label = dayRangeLabelA(m.block, res.day, e.code, e.oi, m.ann);
+      var a = m.ann && m.ann.ann && m.ann.ann[res.day] && m.ann.ann[res.day][e.oi];
+      return { code:e.code, span: label.indexOf('/') !== -1 ? label : '', prez: a && a.prez || '', rem: a && a.rem || '', navS: a && a.navS || null, navE: a && a.navE || null, crew: crewFor(M.all, m, res.day, e.code), tm: trTimes(e.code) };
+    });
+    return res;
+  }
+
+  /* ---- afișare ---- */
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); }
+  function css(){
+    if (document.getElementById('azi-css')) return;
+    var s = document.createElement('style'); s.id = 'azi-css';
+    s.textContent =
+      '#azi{width:100%;max-width:520px;box-sizing:border-box;margin:0 0 12px;padding:14px;border-radius:14px;text-align:left;' +
+        'background:var(--acc2,rgba(255,31,61,.14));border:1px solid var(--acc,#ff1f3d);color:var(--txt,#f0d8d8)}' +
+      '#azi,#azi *{min-width:0;box-sizing:border-box}#azi{max-width:100%;overflow:hidden}#azi .az-tabs{display:flex;gap:6px;margin-bottom:10px}#azi .az-tab{padding:8px 2px}#azi .az-dtw{overflow:hidden}' +
+      '#azi .az-tab{flex:1;padding:8px 4px;border-radius:9px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txtm,#c08a8a);font-weight:600;font-size:13px;font-family:inherit;cursor:pointer}' +
+      '#azi .az-tab.on{background:var(--acc2,rgba(255,31,61,.14));border-color:var(--acc,#ff1f3d);color:var(--acc,#ff1f3d)}' +
+      '#azi .az-tg{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;border-radius:9px;border:1px solid var(--acc,#ff1f3d);background:var(--surf,#0d0808);color:var(--txt,#f0d8d8);font-weight:700;font-size:14px;font-family:inherit;cursor:pointer}' +
+      '#azi .az-tg:hover{filter:brightness(1.15)}#azi .az-bd{margin-top:10px}' +
+      '#azi .az-date{font-size:13px;color:var(--txtm,#c08a8a);margin-bottom:8px}' +
+      '#azi .az-tr{padding:10px 0;border-top:1px solid var(--bord,#3d1414)}#azi .az-tr:first-of-type{border-top:0;padding-top:2px}' +
+      '#azi .az-code{font-size:17px;font-weight:700}#azi .az-code small{font-size:12px;font-weight:400;color:var(--txtm,#c08a8a)}' +
+      '#azi .az-hr{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}' +
+      '#azi .az-chip{font-size:13px;padding:4px 9px;border-radius:7px;background:var(--surf,#0d0808);color:var(--txt,#f0d8d8)}' +
+      '#azi .az-chip b{color:var(--acc,#ff1f3d)}' +
+      '#azi .az-crew{font-size:14px;line-height:1.45;color:var(--txt,#f0d8d8);margin-top:4px}#azi .az-crew span{color:var(--txtm,#c08a8a);font-size:12px}' +
+      '#azi .az-msg{font-size:14px;color:var(--txtm,#c08a8a);padding:6px 0}' +
+      '#azi .az-tm{margin-top:6px;font-size:13px;color:var(--txtm,#c08a8a)}#azi .az-tm b{color:var(--txt,#f0d8d8)}#azi .az-tm i{font-style:normal;color:var(--acc,#ff1f3d)}' +
+      '#azi .az-dtw{position:relative;flex:1.5;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 6px;border-radius:9px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txtm,#c08a8a);font-weight:600;font-size:13px;line-height:1.1;font-family:inherit;cursor:pointer;overflow:hidden;white-space:nowrap}' +
+      '#azi .az-dtw.on{background:var(--acc2,rgba(255,31,61,.14));border-color:var(--acc,#ff1f3d);color:var(--acc,#ff1f3d)}' +
+      '#azi .az-dtw input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px;border:0;padding:0;margin:0;-webkit-appearance:none;appearance:none;color-scheme:dark}' +
+      '#azi .az-sum{margin:0 0 10px}#azi .az-sn{font-size:17px;font-weight:800;color:var(--txt,#f0d8d8);margin-bottom:6px}' +
+      '#azi .az-st{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:5px}#azi .az-st b{font-size:20px;font-weight:800;color:var(--acc,#ff1f3d);margin-right:4px}' +
+      '#azi .az-st span{font-size:13px;padding:4px 9px;border-radius:7px;background:var(--surf,#0d0808);color:var(--txtm,#c08a8a)}#azi .az-st i{font-style:normal;font-weight:700;color:var(--txt,#f0d8d8)}' +
+      '#azi .az-q{margin-top:14px;padding-top:12px;border-top:1px solid var(--bord,#3d1414)}' +
+      '#azi .az-ql{font-size:13px;font-weight:700;color:var(--txt,#f0d8d8);margin-bottom:8px}' +
+      '#azi .az-qf{display:flex;gap:8px}' +
+      '#azi .az-qi{flex:1;min-width:0;padding:10px 12px;border-radius:9px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txt,#f0d8d8);font-weight:600;font-size:16px;font-family:inherit;color-scheme:dark}' +
+      '#azi .az-qb{padding:10px 16px;border-radius:9px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--acc,#ff1f3d);font-weight:700;font-size:14px;font-family:inherit;cursor:pointer}' +
+      '#azi .az-qr{margin-top:10px}' +
+      '#azi .az-qh{font-size:12.5px;color:var(--txtm,#c08a8a);margin-bottom:6px}#azi .az-qh b{color:var(--txt,#f0d8d8)}' +
+      '#azi .az-pp{display:flex;flex-direction:column;gap:6px}' +
+      '#azi .az-p{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:10px;background:var(--surf2,#160c0c);border:1px solid var(--bord,#3d1414)}' +
+      '#azi .az-p b{font-size:14px;font-weight:700;color:var(--txt,#f0d8d8);min-width:0;overflow-wrap:anywhere}' +
+      '#azi .az-p span{flex:none;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--acc2,rgba(255,31,61,.14));color:var(--acc,#ff1f3d)}' +
+      '#azi .az-p.me{border-color:var(--acc,#ff1f3d)}' +
+      '#azi .az-cl{font-size:12px;font-weight:700;color:var(--txtm,#c08a8a);margin:8px 0 6px}' +
+      '#azi .az-nav{margin:0 0 10px;padding:10px 12px;border-radius:10px;border:2px solid var(--acc,#ff1f3d);background:var(--surf,#0d0808);box-shadow:0 0 14px var(--acc2,rgba(255,31,61,.14))}' +
+      '#azi .az-nav.intors{margin:10px 0 0}' +
+      '#azi .az-nl{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--acc,#ff1f3d)}' +
+      '#azi .az-nv{font-size:20px;font-weight:800;margin-top:3px;color:var(--txt,#f0d8d8)}#azi .az-nv b{color:var(--acc,#ff1f3d)}' +
+      '#azi .az-who{font-size:12px;color:var(--txtm,#c08a8a);margin-top:8px}' +
+      '#azi .az-me{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--bord,#3d1414);font-size:12px;color:var(--txtm,#c08a8a)}' +
+      '#azi .az-me b{color:var(--txt,#f0d8d8)}#azi .az-rs{padding:6px 10px;border-radius:8px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txtm,#c08a8a);font-weight:600;font-size:12px;font-family:inherit;cursor:pointer}#azi .az-rs:hover{color:var(--acc,#ff1f3d);border-color:var(--acc,#ff1f3d)}';
+    document.head.appendChild(s);
+  }
+  var cur = 0, pick = '', reqId = 0, lastName = '', box = null, isOpen = false;   // programul e ascuns până se apasă „Afișează programul”
+  function tmHtml(t){
+    var m = t.tm; if (!m) return '';
+    var a = [m.pl && '<b>' + esc(m.pl) + '</b>', m.op && esc(m.op)].filter(Boolean).join(' ');
+    var b = [m.so && '<b>' + esc(m.so) + '</b>', m.os && esc(m.os)].filter(Boolean).join(' ');
+    return '<div class="az-tm">🚆 <i>Plecat</i> ' + (a || '–') + ' → <i>Sosit</i> ' + (b || '–') + '</div>';
+  }
+  function navBox(v, kind){
+    if (!v) return '';
+    var dus = kind === 'dus', parts = [v.n && ('Tren <b>' + esc(v.n) + '</b>'), v.o && ('plecare <b>' + esc(v.o) + '</b>'), v.s && ('sosire <b>' + esc(v.s) + '</b>')].filter(Boolean).join(' · ');
+    return '<div class="az-nav ' + kind + '"><div class="az-nl">🚆 Navetă ' + (dus ? 'dus · Ploiești → București' : 'întors · București → Ploiești') + '</div><div class="az-nv">' + parts + '</div></div>';
+  }
+  function body(r){
+    if (r.state === 'nomember') return '<div class="az-msg">Introdu numele ca să-ți arăt ziua.</div>';
+    if (r.state === 'nofisa') return '<div class="az-msg">Nu există fișă încărcată pentru ' + esc(r.monthLabel) + '.</div>';
+    if (r.state === 'notfound') return '<div class="az-msg">Nu te găsesc în fișele din ' + esc(r.monthLabel) + '. Verifică numele sau caută în Fișa de lucru.</div>';
+    if (r.state === 'multi') return '<div class="az-msg">Numele tău se potrivește cu mai multe persoane. Caută în Fișa de lucru.</div>';
+    if (r.state === 'free') return '<div class="az-msg">Nu ai tren în această zi (liber / CO / altă însemnare).</div>';
+    var nvTop = null, nvBot = null;
+    r.trains.forEach(function(t){ if (t.navS && !nvTop) nvTop = t.navS; if (t.navE) nvBot = t.navE; });
+    return navBox(nvTop, 'dus') + r.trains.map(function(t){
+      var hr = (t.prez ? '<span class="az-chip">Prezentare <b>' + esc(t.prez) + '</b></span>' : '') + (t.rem ? '<span class="az-chip">Remizare <b>' + esc(t.rem) + '</b></span>' : '');
+      var crew = t.crew.length ? '<div class="az-cl">Cine e la tren</div><div class="az-pp">' + t.crew.map(function(c){ return '<div class="az-p"><b>' + esc(c.name) + '</b><span>' + esc(c.role) + '</span></div>'; }).join('') + '</div>' : '<span>Niciun coleg găsit pe acest tren.</span>';
+      return '<div class="az-tr"><div class="az-code">Tren ' + esc(t.code) + (t.span ? ' <small>(ziua ' + esc(t.span) + ')</small>' : '') + '</div>' +
+        (hr ? '<div class="az-hr">' + hr + '</div>' : '') + tmHtml(t) + '<div class="az-crew">' + crew + '</div></div>';
+    }).join('') + navBox(nvBot, 'intors');
+  }
+  var curOff = 0, qCode = '', built = false;
+  function roleRank(r){ r = normalize(r || ''); return /mecanic/.test(r) ? 0 : /sef/.test(r) ? 1 : 2; }
+  /* cine e la un tren într-o zi: toți din fișe (mecanic, șef tren, vânzători) */
+  async function whoOnTrain(offset, code){
+    var now = new Date(), dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    var M = await loadMonth(dt.getFullYear() * 12 + dt.getMonth());
+    var d = dt.getDate(), seen = {}, out = [], mine = findPerson(M.all, memberName()).hits.map(function(t){ return t.block.name; });
+    M.all.forEach(function(o){
+      var has = (o.block.dayCodes[d] || []).some(function(c){ c = normTok(c); return c === code || c.split('/').indexOf(code) >= 0; });
+      if (!has) return;
+      var k = o.block.name + '|' + o.block.role; if (seen[k]) return; seen[k] = 1;
+      out.push({ name:o.block.name, role:o.block.role, me:mine.indexOf(o.block.name) >= 0 });
+    });
+    out.sort(function(a, b){ return roleRank(a.role) - roleRank(b.role) || a.name.localeCompare(b.name); });
+    return { dt:dt, now:now, people:out, docs:M.docs };
+  }
+  async function runQuery(){
+    var qr = box.querySelector('.az-qr'); if (!qr) return;
+    if (!qCode) { qr.innerHTML = ''; return; }
+    qr.innerHTML = '<div class="az-msg">Se caută…</div>';
+    var off = curOff, code = qCode, R;
+    try { R = await whoOnTrain(off, code); } catch(e){ qr.innerHTML = '<div class="az-msg">Nu am putut încărca fișa. Încearcă din nou.</div>'; return; }
+    if (off !== curOff || code !== qCode) return;
+    var head = '<div class="az-qh">Tren <b>' + esc(code) + '</b> · ' + esc(labelOf(R.dt, R.now)) + '</div>';
+    if (!R.docs) { qr.innerHTML = '<div class="az-msg">Nu există fișă încărcată pentru această lună.</div>'; return; }
+    qr.innerHTML = R.people.length
+      ? head + '<div class="az-pp">' + R.people.map(function(p){ return '<div class="az-p' + (p.me ? ' me' : '') + '"><b>' + esc(p.name) + (p.me ? ' (tu)' : '') + '</b><span>' + esc(p.role) + '</span></div>'; }).join('') + '</div>'
+      : head + '<div class="az-msg">Nu am găsit pe nimeni la acest tren în ziua aleasă.</div>';
+  }
+  /* scheletul se construiește o singură dată: inputul de dată nu mai e recreat (recrearea închidea calendarul și golea câmpul) */
+  function build(){
+    box.innerHTML = '<div class="az-tabs">' + ['Azi', 'Mâine', 'Poimâine'].map(function(l, i){ return '<button type="button" class="az-tab" data-o="' + i + '">' + l + '</button>'; }).join('') +
+      '<label class="az-dtw"><span class="az-dtl">Data</span><input type="date" class="az-dt" aria-label="Selectează data"></label></div>' +
+      '<div class="az-date"></div><div class="az-sum"></div>' +
+      '<button type="button" class="az-tg"></button>' +
+      '<div class="az-bd" hidden></div>' +
+      '<div class="az-q"><div class="az-ql">Cine e la trenul?</div><form class="az-qf"><input class="az-qi" size="1" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="Număr tren, ex. 16575" aria-label="Număr tren"><button type="submit" class="az-qb">Caută</button></form><div class="az-qr"></div></div>';
+    var qi0 = box.querySelector('.az-qi'); qi0.readOnly = true;   /* tastatura se deschide doar când atingi câmpul */
+    ['pointerdown','touchstart','mousedown'].forEach(function(ev){ qi0.addEventListener(ev, function(){ qi0.readOnly = false; }, { passive:true }); });
+    qi0.addEventListener('blur', function(){ qi0.readOnly = true; });
+    var tg = box.querySelector('.az-tg'), bd = box.querySelector('.az-bd');
+    tg.onclick = function(){ isOpen = !isOpen; syncToggle(); };
+    Array.prototype.forEach.call(box.querySelectorAll('.az-tab'), function(b){
+      b.onclick = function(){ cur = +b.getAttribute('data-o'); pick = ''; box.querySelector('.az-dt').value = ''; show(); };
+    });
+    var dt = box.querySelector('.az-dt');
+    dt.onchange = function(){ if (!dt.value) return; pick = dt.value; cur = -1; show(); };
+    dt.addEventListener('click', function(){ try { if (dt.showPicker) dt.showPicker(); } catch(e){} });
+    box.querySelector('.az-qf').onsubmit = function(e){
+      e.preventDefault();
+      var v = box.querySelector('.az-qi').value.replace(/\D/g, '');
+      var qr = box.querySelector('.az-qr');
+      if (v.length < 3) { qCode = ''; qr.innerHTML = '<div class="az-msg">Scrie numărul trenului (cel puțin 3 cifre).</div>'; return; }
+      qCode = v; runQuery();
+    };
+    built = true;
+  }
+  function syncToggle(){
+    var tg = box.querySelector('.az-tg'), bd = box.querySelector('.az-bd');
+    tg.textContent = (isOpen ? 'Ascunde programul ▲' : 'Afișează programul ▼'); tg.setAttribute('aria-expanded', isOpen);
+    if (isOpen) bd.removeAttribute('hidden'); else bd.setAttribute('hidden', '');
+  }
+  function sumHtml(r){
+    return '<div class="az-sn">' + esc(r.person || memberName()) + '</div>' + r.trains.map(function(t){
+      return '<div class="az-st"><b>Tren ' + esc(t.code) + '</b>' +
+        (t.prez ? '<span>Prezentare <i>' + esc(t.prez) + '</i></span>' : '') + (t.rem ? '<span>Remizare <i>' + esc(t.rem) + '</i></span>' : '') + '</div>';
+    }).join('');
+  }
+  function paint(r, loading){
+    if (!built) build();
+    Array.prototype.forEach.call(box.querySelectorAll('.az-tab'), function(b, i){ b.classList.toggle('on', i === cur); });
+    var w = box.querySelector('.az-dtw'), dt = box.querySelector('.az-dt'), has = cur === -1 && !!pick;
+    w.classList.toggle('on', has);
+    if (has) { var p = pick.split('-'); box.querySelector('.az-dtl').textContent = (+p[2]) + ' ' + MS[+p[1] - 1] + (p[0] !== String(new Date().getFullYear()) ? ' ' + p[0] : ''); if (dt.value !== pick) dt.value = pick; }
+    else box.querySelector('.az-dtl').textContent = 'Data';
+    box.querySelector('.az-date').textContent = r ? r.dateLabel : '';
+    box.querySelector('.az-sum').innerHTML = (!loading && r && r.trains && r.trains.length) ? sumHtml(r) : '';
+    box.querySelector('.az-bd').innerHTML = (loading ? '<div class="az-msg">Se încarcă…</div>' : body(r)) +
+      (r && r.person ? '<div class="az-who">' + esc(r.person) + ' · ' + esc(r.role) + '</div>' : '');
+    syncToggle();
+  }
+  async function show(){
+    var my = ++reqId, o = (cur === -1 && pick) ? offsetOfDate(pick) : cur;
+    if (o === null) { o = 0; cur = 0; pick = ''; }
+    var changed = o !== curOff; curOff = o;
+    var now = new Date(), dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + o);
+    paint({ dateLabel: labelOf(dt, now) }, true);
+    if (qCode && changed) runQuery();      // căutarea „cine e la tren” urmează ziua aleasă în cărtonaș
+    var r;
+    try { r = await compute(o); } catch(e){ if (my === reqId) { paint({ dateLabel: labelOf(dt, now) }, false); box.querySelector('.az-bd').innerHTML = '<div class="az-msg">Nu am putut încărca fișa. Încearcă din nou.</div>'; } return; }
+    if (my !== reqId) return;     // între timp s-a ales altă zi
+    paint(r, false);
+  }
+  function init(){
+    var anchor = document.getElementById('actions');
+    if (!anchor || document.getElementById('azi')) return;
+    css();
+    box = document.createElement('div'); box.id = 'azi'; box.style.display = 'none';
+    anchor.parentNode.insertBefore(box, anchor);
+    function tick(){
+      var n = memberName();
+      if (!n) { box.style.display = 'none'; lastName = ''; return; }
+      if (n !== lastName) { lastName = n; box.style.display = ''; cur = 0; pick = ''; show(); }
+    }
+    tick(); setInterval(tick, 2000);
+    document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') { _monthCache = {}; _jc = {}; if (lastName) show(); } });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  window.EMXAzi = { compute:compute };
+})();
+
+    })(); } catch(e){ console.error('azi', e); }
+  }
+  function fis(){
+    if (!document.getElementById('preiaNume')) return;
+    if (typeof window.preiaNume !== 'function' || typeof window.solveCells !== 'function') return;
+    try {
+      var bar = null;
+      document.querySelectorAll('.roleBar').forEach(function(b){ if (!bar && b.style.marginBottom === '10px') bar = b; });
+      if (bar) {
+        var info = document.createElement('div');
+        info.id = 'preiaRol'; info.style.cssText = 'font-size:.72rem;color:var(--yel);margin-bottom:6px';
+        info.textContent = 'Rolul (mecanic / șef tren / vânzător bilete) se alege automat după numele tău din fișă.';
+        bar.parentNode.replaceChild(info, bar);
+      }
+      (0, eval)(FIS);
+    } catch(e){ console.error('fisa', e); }
+  }
+  function go(){ aziNew(); fis(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+})();
+
+/* ===== Designul site-ului: „Noapte pe linie” =====
+   Doar aspect: culori, font, bannerul cu calea ferată și pictogramele butoanelor. Nimic din funcții nu se schimbă.
+   Temele de sezon (Iarnă, Crăciun, Anul Nou...) își păstrează decorurile (fulgi etc.), dar culorile rămân cele ale acestui design.
+   Dezactivare pe un dispozitiv: ?design=off   Reactivare: ?design=d */
+(function(){
+  'use strict';
+  if (window.__emxDesignD) return; window.__emxDesignD = 1;
+  var KEY = 'emx_design';
+  function store(k, v){ try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch(e){} }
+  function load(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+
+  var m = /[?&]design=([a-z]+)/i.exec(location.search);
+  if (m) store(KEY, m[1].toLowerCase() === 'off' ? 'off' : null);
+  if (load(KEY) === 'off') return;
+
+  /* ---------- fonturi + culori + stil comun pe TOATE paginile ---------- */
+  var lk = document.createElement('link');
+  lk.rel = 'stylesheet';
+  lk.href = 'https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap';
+  document.head.appendChild(lk);
+
+  var css = document.createElement('style');
+  css.id = 'emx-design-d';
+  css.textContent =
+    /* paleta: albastru-noapte + accent roșu semnal; câștigă și în fața culorilor temelor de sezon (rămân doar decorurile lor, ex. fulgii) */
+    ':root:root:root{' +
+      '--bg:#0a1220;--surf:#111c30;--surf2:#16233b;--surf3:#1b2b48;--bord:#1f2f4a;--bord2:#2b3f60;' +
+      '--acc:#ef4452;--acc2:rgba(239,68,82,.14);--txt:#e8eef9;--txtm:#9fb0cc;--txtd:#6f83a3;' +
+      '--s1:#111c30;--s2:#16233b;--s3:#1b2b48;--b1:#1f2f4a;--b2:#2b3f60;' +
+      '--ac:#ef4452;--ac2:#ff7a85;--acd:rgba(239,68,82,.14);--acg:rgba(239,68,82,.28);' +
+      '--tx:#e8eef9;--tx2:#9fb0cc;--tx3:#6f83a3}' +
+    'html body::before,html body::after{display:none !important}' +
+    'html body{background:var(--bg) !important;color:var(--txt)}' +
+    /* tipografie: un singur font, fără majuscule și litere răsfirate */
+    'html body *:not(code):not(pre):not(svg *){font-family:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif !important;' +
+      'text-transform:none !important;letter-spacing:normal !important;font-variant-numeric:tabular-nums}' +
+    /* ---------- antetul paginilor (banner) ---------- */
+    '.ed-head{background-color:#0a1220 !important;background-size:cover !important;background-position:center top !important;background-repeat:no-repeat !important;' +
+      'border:0 !important;border-radius:0 0 24px 24px !important;box-shadow:none !important;min-height:176px;display:flex !important;flex-direction:column;justify-content:flex-end;' +
+      'text-align:left !important;padding:20px 16px 18px !important;position:relative}' +
+    '.ed-head::before,.ed-head::after{display:none !important}' +
+    '.ed-head,.ed-head .board-top,.ed-head .emx-brand,.ed-head .emx-sub{align-items:flex-start !important;text-align:left !important}' +
+    '.ed-head .save-row{justify-content:flex-start !important}' +
+    '.ed-head .emx-logo,.ed-head .logo{display:flex !important;align-items:center !important;justify-content:flex-start !important;margin:0 0 6px !important;gap:0 !important}' +
+    '.ed-head .emx-e,.ed-head .emx-m,.ed-head .emx-x,.ed-head .e,.ed-head .m,.ed-head .x{font-size:34px !important;font-weight:800 !important;line-height:1 !important;color:#fff !important;text-shadow:none !important;animation:none !important}' +
+    '.ed-head .emx-x,.ed-head .x{color:var(--acc) !important}' +
+    '.ed-head .emx-dot,.ed-head .dot,.ed-head #statusDot,.ed-head #dot{font-size:11px !important;margin-left:10px !important;text-shadow:none !important}' +
+    '.ed-head .board-sub,.ed-head .emx-tag,.ed-head .emx-sub,.ed-head .sub{color:#c4d2ea !important;font-size:14px !important;font-weight:600 !important;margin:0 !important}' +
+    '.ed-head .tabs,.ed-head .gh-bar,.ed-head .bar,.ed-head .bnav,.ed-head .save-row{margin-top:12px}' +
+    /* ---------- pagina principală ---------- */
+    '#main{padding:0 0 64px !important;justify-content:flex-start !important}' +
+    '#main>*{width:100%;max-width:520px}' +
+    '.ed-ban{position:relative;height:236px;overflow:hidden;border-radius:0 0 26px 26px;flex:none}' +
+    '.ed-ban>svg{position:absolute;inset:0;width:100%;height:100%;display:block}' +
+    '.ed-ban .ed-tt{position:absolute;left:20px;right:20px;bottom:36px;text-align:left;z-index:2}' +
+    '.ed-ban .logo{margin:0 !important;align-items:center !important;gap:0 !important}' +
+    '.ed-ban .logo span{font-size:38px !important;font-weight:800 !important;line-height:1 !important;text-shadow:none !important;color:#fff !important;animation:none !important}' +
+    '.ed-ban .logo .x{color:var(--acc) !important}' +
+    '.ed-ban .logo .dot{font-size:11px !important;margin-left:10px !important;color:#34d399 !important;text-shadow:none !important}' +
+    '.ed-ban .logo .dot.status-connected{color:#34d399 !important}' +
+    '.ed-hi{margin-top:8px;font-size:14px;font-weight:500;color:#c4d2ea}' +
+    '.tagline{display:none !important}' +
+    '.ed-hi{position:relative}.ed-nm{font:inherit;color:inherit;background:none;border:0;border-bottom:1px dashed var(--acc);padding:0;cursor:pointer}' +
+    '.ed-w{position:relative;display:inline-block}.ed-menu{position:absolute;left:100%;margin-left:10px;top:-12px;z-index:20;background:var(--surf2);border:1px solid var(--bord2);border-radius:10px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.45)}' +
+    '.ed-menu[hidden]{display:none}.ed-rs{display:block;white-space:nowrap;background:none;border:0;color:var(--txt);font:600 14px Manrope,sans-serif;padding:10px 14px;cursor:pointer;border-radius:8px}.ed-rs:active{background:var(--acc2)}' +
+    '#main{min-width:0;max-width:100%}#main>#azi{min-width:0;width:calc(100% - 32px);max-width:488px;margin:-20px 16px 14px;position:relative;z-index:3;border-radius:16px;' +
+      'background:var(--surf);border:1px solid var(--bord);box-shadow:0 12px 30px rgba(0,0,0,.45)}' +
+    '#azi .az-tab.on,#azi .az-dtw.on{background:var(--acc2);border-color:var(--acc);color:#ff8a94}' +
+    '#azi .az-tg{background:var(--surf2);border-color:var(--bord2)}' +
+    '#azi .az-dtw{background:var(--surf2)}#azi .az-qb{background:var(--surf2);border:1px solid var(--bord2);color:var(--acc)}' +
+    '.actions{display:grid !important;grid-template-columns:1fr 1fr;gap:10px !important;width:calc(100% - 32px) !important;max-width:488px;margin:0 16px}' +
+    '.actions .action-btn{width:auto !important;min-height:118px;padding:14px !important;gap:14px !important;align-items:flex-start !important;text-align:left;' +
+      'border-radius:16px !important;background:linear-gradient(180deg,var(--surf),var(--bg)) !important;border:1px solid var(--bord) !important}' +
+    '.actions .action-btn::before{display:none !important}' +
+    '.actions .action-btn:hover{transform:none !important;border-color:var(--acc) !important}' +
+    '.actions .action-icon{width:38px;height:38px;border-radius:11px;background:var(--acc2);color:var(--acc);display:grid;place-items:center;font-size:0 !important;filter:none !important}' +
+    '.actions .action-icon svg{width:20px;height:20px}' +
+    '.actions .action-title{font-size:15.5px !important;font-weight:700 !important}' +
+    '.actions .action-sub{display:block !important;font-size:12px !important;color:#8da0bf !important;margin-top:2px}' +
+    '.admin-row{margin:20px 16px 0 !important;width:calc(100% - 32px) !important}';
+  document.head.appendChild(css);
+
+  /* ---------- pictograme (în locul emoji) ---------- */
+  var P = 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
+  var ICONS = {
+    'fisalucru.html': '<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 8.5h6M9 12h6M9 15.5h3.5"/>',
+    'salariu.html': '<rect x="3.5" y="6" width="17" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>',
+    'intarzieri.html': '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    'fisapontaj.html': '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 9.5h16M8.5 3.5v3M15.5 3.5v3M9 14.5l2 2 4-4.5"/>',
+    'bani.html': '<rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="M12 9v6M9.8 10.5c.5-.8 1.4-1 2.2-1s1.7.3 2.2 1M14.2 13.5c-.5.8-1.4 1-2.2 1s-1.7-.3-2.2-1"/>',
+    'cs2.html': '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/>'
+  };
+
+  function sceneSvg(){
+    var svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 236" preserveAspectRatio="xMidYMid slice"><defs>' +
+      '<linearGradient id="edsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050a16"/><stop offset=".55" stop-color="#0f2547"/><stop offset="1" stop-color="#1b4378"/></linearGradient>' +
+      '<radialGradient id="edglow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#7fb2ff" stop-opacity=".55"/><stop offset="1" stop-color="#7fb2ff" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="edgr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c1a31"/><stop offset="1" stop-color="#0a1220"/></linearGradient>' +
+      '<linearGradient id="edfade" x1="0" y1="0" x2="0" y2="1"><stop offset=".62" stop-color="#0a1220" stop-opacity="0"/><stop offset="1" stop-color="#0a1220"/></linearGradient>' +
+      '<radialGradient id="edred" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff4a58" stop-opacity=".9"/><stop offset="1" stop-color="#ff4a58" stop-opacity="0"/></radialGradient></defs>' +
+      '<rect width="350" height="236" fill="url(#edsky)"/>' +
+      '<g fill="#cfe0ff" opacity=".7"><circle cx="40" cy="30" r=".9"/><circle cx="92" cy="18" r=".7"/><circle cx="150" cy="40" r=".8"/><circle cx="238" cy="24" r=".9"/><circle cx="300" cy="46" r=".7"/><circle cx="318" cy="16" r=".8"/><circle cx="64" cy="62" r=".6"/></g>' +
+      '<ellipse cx="175" cy="126" rx="150" ry="34" fill="url(#edglow)"/>' +
+      '<path d="M0 126 L60 118 L110 123 L175 116 L240 122 L300 117 L350 124 V236 H0Z" fill="#071022"/>' +
+      '<rect y="126" width="350" height="110" fill="url(#edgr)"/>';
+    var sl = '', i, t, y, k, xl, xr;
+    for (i = 1; i <= 14; i++){
+      t = Math.pow(i / 14, 1.9); y = 128 + t * 108; k = (y - 128) / 108;
+      xl = 175 - (93 * k + 3); xr = 175 + (93 * k + 3);
+      sl += '<line x1="' + (xl - 14 * k - 2).toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' + (xr + 14 * k + 2).toFixed(1) + '" y2="' + y.toFixed(1) +
+        '" stroke="#2a4670" stroke-linecap="round" stroke-width="' + (0.6 + 2.4 * k).toFixed(1) + '" opacity="' + (0.35 + 0.5 * k).toFixed(2) + '"/>';
+    }
+    return svg + sl +
+      '<path d="M82 236 L172 128 M268 236 L178 128" stroke="#8fb4ea" stroke-width="2.2" fill="none" stroke-linecap="round" opacity=".85"/>' +
+      '<g stroke="#0a1730" stroke-width="2.5"><path d="M286 140 V80"/><path d="M60 138 V94"/></g><path d="M286 84 H236 M60 98 H118" stroke="#0a1730" stroke-width="2"/>' +
+      '<circle cx="236" cy="84" r="14" fill="url(#edred)"/><circle cx="236" cy="84" r="3" fill="#ff6b76"/>' +
+      '<circle cx="118" cy="98" r="12" fill="#34d399" opacity=".2"/><circle cx="118" cy="98" r="2.6" fill="#5eead4"/>' +
+      '<rect width="350" height="236" fill="url(#edfade)"/></svg>';
+  }
+
+  /* ---------- bannerul (doar pe prima pagină) ---------- */
+  function banner(){
+    var main = document.getElementById('main');
+    if (!main || document.querySelector('.ed-ban')) return;
+    var svg = sceneSvg();
+    var ban = document.createElement('div'); ban.className = 'ed-ban'; ban.innerHTML = svg;
+    var tt = document.createElement('div'); tt.className = 'ed-tt'; ban.appendChild(tt);
+    var logo = main.querySelector('.logo'); if (logo) tt.appendChild(logo);
+    var hi = document.createElement('div'); hi.className = 'ed-hi'; tt.appendChild(hi);
+    main.insertBefore(ban, main.firstChild);
+
+    function first(){
+      try {
+        var mm = JSON.parse(localStorage.getItem('emx_member') || 'null');
+        if (!mm || !mm.n) return '';
+        if (mm.pn) return String(mm.pn).split(' ')[0];
+        var p = String(mm.n).split(' ');
+        return p.length > 1 ? p[1] : p[0];
+      } catch(e){ return ''; }
+    }
+    function hello(){
+      var h = new Date().getHours(), g = h >= 5 && h < 11 ? 'Bună dimineața' : h >= 11 && h < 18 ? 'Bună ziua' : 'Bună seara';
+      var n = first();
+      if (!hi.firstChild) hi.innerHTML = '<span class="ed-g"></span><span class="ed-w"><button type="button" class="ed-nm" aria-haspopup="true"></button><div class="ed-menu" hidden><button type="button" class="ed-rs">✎ Resetează numele</button></div></span>';
+      hi.querySelector('.ed-g').textContent = n ? g + ', ' : g;
+      var nb = hi.querySelector('.ed-nm'); nb.textContent = n; hi.querySelector('.ed-w').style.display = n ? '' : 'none';
+    }
+    hello(); setInterval(hello, 5000);
+    var menu = hi.querySelector('.ed-menu');
+    hi.querySelector('.ed-nm').addEventListener('click', function(e){ e.stopPropagation(); menu.hidden = !menu.hidden; });
+    hi.querySelector('.ed-rs').addEventListener('click', function(){ menu.hidden = true; if (window.__emxReset) window.__emxReset(); else if (window.EMXMember) window.EMXMember.reset(); });
+    document.addEventListener('click', function(){ menu.hidden = true; });
+
+    Array.prototype.forEach.call(main.querySelectorAll('.action-btn'), function(a){
+      var ic = a.querySelector('.action-icon'), d = ICONS[(a.getAttribute('href') || '').split('?')[0]];
+      if (ic && d) ic.innerHTML = '<svg viewBox="0 0 24 24" ' + P + '>' + d + '</svg>';
+    });
+  }
+
+
+  /* ---------- bannerul pe celelalte pagini: antetul existent primește aceeași scenă ---------- */
+  function subBanner(){
+    if (document.getElementById('main')) return;
+    var logo = document.querySelector('.emx-logo,.logo');
+    if (!logo) return;
+    var head = logo.closest('.board,.hdr,header.banner') || logo.parentNode;
+    if (!head || head === document.body || head.classList.contains('ed-head')) return;
+    head.classList.add('ed-head');
+    head.style.backgroundImage = 'url("data:image/svg+xml,' + encodeURIComponent(sceneSvg()) + '")';
+  }
+
+  function ready(){ banner(); subBanner(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
+})();
