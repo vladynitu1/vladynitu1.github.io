@@ -271,3 +271,169 @@
   document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') sync(); });
   window.addEventListener('storage', function(e){ if (e.key === KEY || e.key === CKEY) sync(); });
 })();
+
+/* ===== Designul site-ului: „Noapte pe linie” =====
+   Doar aspect: culori, font, bannerul cu calea ferată și pictogramele butoanelor. Nimic din funcții nu se schimbă.
+   Temele de sezon (Iarnă, Crăciun, Anul Nou...) își păstrează decorurile (fulgi etc.), dar culorile rămân cele ale acestui design.
+   Dezactivare pe un dispozitiv: ?design=off   Reactivare: ?design=d */
+(function(){
+  'use strict';
+  if (window.__emxDesignD) return; window.__emxDesignD = 1;
+  var KEY = 'emx_design';
+  function store(k, v){ try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch(e){} }
+  function load(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+
+  var m = /[?&]design=([a-z]+)/i.exec(location.search);
+  if (m) store(KEY, m[1].toLowerCase() === 'off' ? 'off' : null);
+  if (load(KEY) === 'off') return;
+
+  /* ---------- fonturi + culori + stil comun pe TOATE paginile ---------- */
+  var lk = document.createElement('link');
+  lk.rel = 'stylesheet';
+  lk.href = 'https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap';
+  document.head.appendChild(lk);
+
+  var css = document.createElement('style');
+  css.id = 'emx-design-d';
+  css.textContent =
+    /* paleta: albastru-noapte + accent roșu semnal; câștigă și în fața culorilor temelor de sezon (rămân doar decorurile lor, ex. fulgii) */
+    ':root:root:root{' +
+      '--bg:#0a1220;--surf:#111c30;--surf2:#16233b;--surf3:#1b2b48;--bord:#1f2f4a;--bord2:#2b3f60;' +
+      '--acc:#ef4452;--acc2:rgba(239,68,82,.14);--txt:#e8eef9;--txtm:#9fb0cc;--txtd:#6f83a3;' +
+      '--s1:#111c30;--s2:#16233b;--s3:#1b2b48;--b1:#1f2f4a;--b2:#2b3f60;' +
+      '--ac:#ef4452;--ac2:#ff7a85;--acd:rgba(239,68,82,.14);--acg:rgba(239,68,82,.28);' +
+      '--tx:#e8eef9;--tx2:#9fb0cc;--tx3:#6f83a3}' +
+    'html body::before,html body::after{display:none !important}' +
+    'html body{background:var(--bg) !important;color:var(--txt)}' +
+    /* tipografie: un singur font, fără majuscule și litere răsfirate */
+    'html body *:not(code):not(pre):not(svg *){font-family:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif !important;' +
+      'text-transform:none !important;letter-spacing:normal !important;font-variant-numeric:tabular-nums}' +
+    '#preloader{display:none !important}' +
+    /* ---------- antetul paginilor (banner) ---------- */
+    '.ed-head{background-color:#0a1220 !important;background-size:cover !important;background-position:center top !important;background-repeat:no-repeat !important;' +
+      'border:0 !important;border-radius:0 0 24px 24px !important;box-shadow:none !important;min-height:176px;display:flex !important;flex-direction:column;justify-content:flex-end;' +
+      'text-align:left !important;padding:20px 16px 18px !important;position:relative}' +
+    '.ed-head::before,.ed-head::after{display:none !important}' +
+    '.ed-head,.ed-head .board-top,.ed-head .emx-brand,.ed-head .emx-sub{align-items:flex-start !important;text-align:left !important}' +
+    '.ed-head .save-row{justify-content:flex-start !important}' +
+    '.ed-head .emx-logo,.ed-head .logo{display:flex !important;align-items:center !important;justify-content:flex-start !important;margin:0 0 6px !important;gap:0 !important}' +
+    '.ed-head .emx-e,.ed-head .emx-m,.ed-head .emx-x,.ed-head .e,.ed-head .m,.ed-head .x{font-size:34px !important;font-weight:800 !important;line-height:1 !important;color:#fff !important;text-shadow:none !important;animation:none !important}' +
+    '.ed-head .emx-x,.ed-head .x{color:var(--acc) !important}' +
+    '.ed-head .emx-dot,.ed-head .dot,.ed-head #statusDot,.ed-head #dot{font-size:11px !important;margin-left:10px !important;text-shadow:none !important}' +
+    '.ed-head .board-sub,.ed-head .emx-tag,.ed-head .emx-sub,.ed-head .sub{color:#c4d2ea !important;font-size:14px !important;font-weight:600 !important;margin:0 !important}' +
+    '.ed-head .tabs,.ed-head .gh-bar,.ed-head .bar,.ed-head .bnav,.ed-head .save-row{margin-top:12px}' +
+    /* ---------- pagina principală ---------- */
+    '#main{padding:0 0 64px !important;justify-content:flex-start !important}' +
+    '#main>*{width:100%;max-width:520px}' +
+    '.ed-ban{position:relative;height:236px;overflow:hidden;border-radius:0 0 26px 26px;flex:none}' +
+    '.ed-ban>svg{position:absolute;inset:0;width:100%;height:100%;display:block}' +
+    '.ed-ban .ed-tt{position:absolute;left:20px;right:20px;bottom:36px;text-align:left;z-index:2}' +
+    '.ed-ban .logo{margin:0 !important;align-items:center !important;gap:0 !important}' +
+    '.ed-ban .logo span{font-size:38px !important;font-weight:800 !important;line-height:1 !important;text-shadow:none !important;color:#fff !important;animation:none !important}' +
+    '.ed-ban .logo .x{color:var(--acc) !important}' +
+    '.ed-ban .logo .dot{font-size:11px !important;margin-left:10px !important;color:#34d399 !important;text-shadow:none !important}' +
+    '.ed-ban .logo .dot.status-connected{color:#34d399 !important}' +
+    '.ed-hi{margin-top:8px;font-size:14px;font-weight:500;color:#c4d2ea}' +
+    '.tagline{display:none !important}' +
+    '#main>#azi{width:calc(100% - 32px);max-width:488px;margin:-20px 16px 14px;position:relative;z-index:3;border-radius:16px;' +
+      'background:var(--surf);border:1px solid var(--bord);box-shadow:0 12px 30px rgba(0,0,0,.45)}' +
+    '#azi .az-tab.on,#azi .az-tabs .az-dt.on{background:var(--acc2);border-color:var(--acc);color:#ff8a94}' +
+    '#azi .az-tg{background:var(--surf2);border-color:var(--bord2)}' +
+    '.actions{display:grid !important;grid-template-columns:1fr 1fr;gap:10px !important;width:calc(100% - 32px) !important;max-width:488px;margin:0 16px}' +
+    '.actions .action-btn{width:auto !important;min-height:118px;padding:14px !important;gap:14px !important;align-items:flex-start !important;text-align:left;' +
+      'border-radius:16px !important;background:linear-gradient(180deg,var(--surf),var(--bg)) !important;border:1px solid var(--bord) !important}' +
+    '.actions .action-btn::before{display:none !important}' +
+    '.actions .action-btn:hover{transform:none !important;border-color:var(--acc) !important}' +
+    '.actions .action-icon{width:38px;height:38px;border-radius:11px;background:var(--acc2);color:var(--acc);display:grid;place-items:center;font-size:0 !important;filter:none !important}' +
+    '.actions .action-icon svg{width:20px;height:20px}' +
+    '.actions .action-title{font-size:15.5px !important;font-weight:700 !important}' +
+    '.actions .action-sub{display:block !important;font-size:12px !important;color:#8da0bf !important;margin-top:2px}' +
+    '.admin-row{margin:20px 16px 0 !important;width:calc(100% - 32px) !important}';
+  document.head.appendChild(css);
+
+  /* ---------- pictograme (în locul emoji) ---------- */
+  var P = 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
+  var ICONS = {
+    'fisalucru.html': '<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 8.5h6M9 12h6M9 15.5h3.5"/>',
+    'salariu.html': '<rect x="3.5" y="6" width="17" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>',
+    'intarzieri.html': '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    'fisapontaj.html': '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 9.5h16M8.5 3.5v3M15.5 3.5v3M9 14.5l2 2 4-4.5"/>',
+    'bani.html': '<rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="M12 9v6M9.8 10.5c.5-.8 1.4-1 2.2-1s1.7.3 2.2 1M14.2 13.5c-.5.8-1.4 1-2.2 1s-1.7-.3-2.2-1"/>',
+    'cs2.html': '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/>'
+  };
+
+  function sceneSvg(){
+    var svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 236" preserveAspectRatio="xMidYMid slice"><defs>' +
+      '<linearGradient id="edsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050a16"/><stop offset=".55" stop-color="#0f2547"/><stop offset="1" stop-color="#1b4378"/></linearGradient>' +
+      '<radialGradient id="edglow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#7fb2ff" stop-opacity=".55"/><stop offset="1" stop-color="#7fb2ff" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="edgr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c1a31"/><stop offset="1" stop-color="#0a1220"/></linearGradient>' +
+      '<linearGradient id="edfade" x1="0" y1="0" x2="0" y2="1"><stop offset=".62" stop-color="#0a1220" stop-opacity="0"/><stop offset="1" stop-color="#0a1220"/></linearGradient>' +
+      '<radialGradient id="edred" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff4a58" stop-opacity=".9"/><stop offset="1" stop-color="#ff4a58" stop-opacity="0"/></radialGradient></defs>' +
+      '<rect width="350" height="236" fill="url(#edsky)"/>' +
+      '<g fill="#cfe0ff" opacity=".7"><circle cx="40" cy="30" r=".9"/><circle cx="92" cy="18" r=".7"/><circle cx="150" cy="40" r=".8"/><circle cx="238" cy="24" r=".9"/><circle cx="300" cy="46" r=".7"/><circle cx="318" cy="16" r=".8"/><circle cx="64" cy="62" r=".6"/></g>' +
+      '<ellipse cx="175" cy="126" rx="150" ry="34" fill="url(#edglow)"/>' +
+      '<path d="M0 126 L60 118 L110 123 L175 116 L240 122 L300 117 L350 124 V236 H0Z" fill="#071022"/>' +
+      '<rect y="126" width="350" height="110" fill="url(#edgr)"/>';
+    var sl = '', i, t, y, k, xl, xr;
+    for (i = 1; i <= 14; i++){
+      t = Math.pow(i / 14, 1.9); y = 128 + t * 108; k = (y - 128) / 108;
+      xl = 175 - (93 * k + 3); xr = 175 + (93 * k + 3);
+      sl += '<line x1="' + (xl - 14 * k - 2).toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' + (xr + 14 * k + 2).toFixed(1) + '" y2="' + y.toFixed(1) +
+        '" stroke="#2a4670" stroke-linecap="round" stroke-width="' + (0.6 + 2.4 * k).toFixed(1) + '" opacity="' + (0.35 + 0.5 * k).toFixed(2) + '"/>';
+    }
+    return svg + sl +
+      '<path d="M82 236 L172 128 M268 236 L178 128" stroke="#8fb4ea" stroke-width="2.2" fill="none" stroke-linecap="round" opacity=".85"/>' +
+      '<g stroke="#0a1730" stroke-width="2.5"><path d="M286 140 V80"/><path d="M60 138 V94"/></g><path d="M286 84 H236 M60 98 H118" stroke="#0a1730" stroke-width="2"/>' +
+      '<circle cx="236" cy="84" r="14" fill="url(#edred)"/><circle cx="236" cy="84" r="3" fill="#ff6b76"/>' +
+      '<circle cx="118" cy="98" r="12" fill="#34d399" opacity=".2"/><circle cx="118" cy="98" r="2.6" fill="#5eead4"/>' +
+      '<rect width="350" height="236" fill="url(#edfade)"/></svg>';
+  }
+
+  /* ---------- bannerul (doar pe prima pagină) ---------- */
+  function banner(){
+    var main = document.getElementById('main');
+    if (!main || document.querySelector('.ed-ban')) return;
+    var svg = sceneSvg();
+    var ban = document.createElement('div'); ban.className = 'ed-ban'; ban.innerHTML = svg;
+    var tt = document.createElement('div'); tt.className = 'ed-tt'; ban.appendChild(tt);
+    var logo = main.querySelector('.logo'); if (logo) tt.appendChild(logo);
+    var hi = document.createElement('div'); hi.className = 'ed-hi'; tt.appendChild(hi);
+    main.insertBefore(ban, main.firstChild);
+
+    function first(){
+      try {
+        var mm = JSON.parse(localStorage.getItem('emx_member') || 'null');
+        if (!mm || !mm.n) return '';
+        if (mm.pn) return String(mm.pn).split(' ')[0];
+        var p = String(mm.n).split(' ');
+        return p.length > 1 ? p[1] : p[0];
+      } catch(e){ return ''; }
+    }
+    function hello(){
+      var h = new Date().getHours(), g = h >= 5 && h < 11 ? 'Bună dimineața' : h >= 11 && h < 18 ? 'Bună ziua' : 'Bună seara';
+      var n = first(); hi.textContent = n ? g + ', ' + n : g;
+    }
+    hello(); setInterval(hello, 5000);
+
+    Array.prototype.forEach.call(main.querySelectorAll('.action-btn'), function(a){
+      var ic = a.querySelector('.action-icon'), d = ICONS[(a.getAttribute('href') || '').split('?')[0]];
+      if (ic && d) ic.innerHTML = '<svg viewBox="0 0 24 24" ' + P + '>' + d + '</svg>';
+    });
+  }
+
+
+  /* ---------- bannerul pe celelalte pagini: antetul existent primește aceeași scenă ---------- */
+  function subBanner(){
+    if (document.getElementById('main')) return;
+    var logo = document.querySelector('.emx-logo,.logo');
+    if (!logo) return;
+    var head = logo.closest('.board,.hdr,header.banner') || logo.parentNode;
+    if (!head || head === document.body || head.classList.contains('ed-head')) return;
+    head.classList.add('ed-head');
+    head.style.backgroundImage = 'url("data:image/svg+xml,' + encodeURIComponent(sceneSvg()) + '")';
+  }
+
+  function ready(){ banner(); subBanner(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
+})();
