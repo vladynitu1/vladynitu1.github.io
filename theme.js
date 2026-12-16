@@ -271,3 +271,4 @@
   document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') sync(); });
   window.addEventListener('storage', function(e){ if (e.key === KEY || e.key === CKEY) sync(); });
 })();
+
