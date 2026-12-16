@@ -281,62 +281,7 @@
   var DB = 'https://vlad-79c7d-default-rtdb.firebaseio.com';
   var oF = window.fetch;
 
-  /* ---- 1. Colegii înregistrați pe site apar la „nume recomandate” ---- */
-  var memP = null, memAt = 0;
-  function members(){
-    if (memP && Date.now() - memAt < 300000) return memP;
-    memAt = Date.now();
-    memP = oF.call(window, DB + '/members.json', { cache: 'no-store' })
-      .then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(o){
-        var out = [];
-        Object.keys(o || {}).forEach(function(k){
-          var v = o[k] || {}, n = String(v.n || '').replace(/\s+/g, ' ').trim();
-          if (!n) return;
-          var p = n.split(' ');
-          out.push({ s: String(v.sn || p[0]).toUpperCase(), f: String(v.pn != null ? v.pn : p.slice(1).join(' ')).toUpperCase() });
-        });
-        return out;
-      }).catch(function(){ return []; });
-    return memP;
-  }
-  function bucket(){ return Math.floor(Date.now() / 300000); }
-  function json(o){ return new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
-  function memDoc(list){
-    var rows = [];
-    list.forEach(function(m){
-      var hdr = [{ str: 'Data', x: 20, w: 20 }];
-      for (var d = 1; d <= 31; d++) hdr.push({ str: String(d), x: 200 + d * 20, w: 10 });
-      rows.push({ items: hdr });
-      rows.push({ items: [{ str: m.s, x: 20, w: 40 }] });
-      rows.push({ items: [{ str: 'Festive', x: 20, w: 40 }] });
-      rows.push({ items: [{ str: m.f, x: 20, w: 40 }] });
-      rows.push({ items: [{ str: 'Mecanic', x: 20, w: 40 }] });
-    });
-    return { rows: rows };
-  }
-  if (oF) window.fetch = function(input, init){
-    var url = '';
-    try { url = typeof input === 'string' ? input : (input && input.url) || String(input); } catch(e){}
-    var mi = /data\/conductori\/index\.json/.test(url), md = /data\/conductori\/mem_\d+\.json/.test(url);
-    if (md) return members().then(function(l){ return json(memDoc(l)); });
-    if (mi) {
-      return oF.apply(window, arguments).then(function(r){
-        if (!r.ok) return r;
-        return r.clone().text().then(function(t){
-          var arr; try { arr = JSON.parse(t); } catch(e){ return r; }
-          if (!Array.isArray(arr) || !arr.length) return r;
-          var best = arr[0];
-          arr.forEach(function(d){ if (String(d.uploadedAt || '') > String(best.uploadedAt || '')) best = d; });
-          var c = {}; Object.keys(best).forEach(function(k){ c[k] = best[k]; });
-          c.id = 'mem_' + bucket();
-          arr.push(c);
-          return json(arr);
-        });
-      }).catch(function(){ return oF.apply(window, arguments); });
-    }
-    return oF.apply(window, arguments);
-  };
+  /* (colegii înregistrați la „nume recomandate” sunt încărcați acum direct de nume-auto.js; fără fișe false în index.json) */
 
   /* ---- 2. „Resetează numele” (merge cu status.js vechi sau nou) ---- */
   function nameKey(n){
@@ -828,7 +773,7 @@ function dayRangeLabelA(block, day, code, oi, A){
       var all = [], docsFound = 0;
       for (var cat in CATS) {
         var meta = await getJson(DATA_DIR + '/' + cat + '/index.json');
-        var docs = EMXLuni.filter(Array.isArray(meta) ? meta : [], key);
+        var docs = EMXLuni.filter(Array.isArray(meta) ? meta : [], key).filter(function(d){ return !/^mem_/.test(String(d.id)); });
         for (var i = 0; i < docs.length; i++) {
           var data = await getJson(DATA_DIR + '/' + cat + '/' + docs[i].id + '.json');
           var rows = data && Array.isArray(data.rows) ? data.rows : [];
