@@ -976,7 +976,8 @@ function dayRangeLabelA(block, day, code, oi, A){
     });
     out.sort(function(a, b){ return roleRank(a.role) - roleRank(b.role) || a.name.localeCompare(b.name); });
     await Promise.all(out.map(function(p){ return timesOf(p.o, d, code).then(function(x){ p.tm = x; }); }));
-    return { dt:dt, now:now, people:out, docs:M.docs };
+    try { await loadTurnusSets(dt.getFullYear()); } catch(e){}   // încarcă orele trenurilor (plecat / sosit din stație)
+    return { dt:dt, now:now, people:out, docs:M.docs, tm:trTimes(code) };
   }
   async function runQuery(){
     var qr = box.querySelector('.az-qr'); if (!qr) return;
@@ -987,6 +988,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     if (off !== curOff || code !== qCode) return;
     var head = '<div class="az-qh">Tren <b>' + esc(code) + '</b> · ' + esc(labelOf(R.dt, R.now)) + '</div>';
     if (!R.docs) { qr.innerHTML = '<div class="az-msg">Nu există fișă încărcată pentru această lună.</div>'; return; }
+    head += tmHtml({ tm:R.tm });
     qr.innerHTML = R.people.length
       ? head + '<div class="az-pp">' + R.people.map(function(p){ return '<div class="az-p' + (p.me ? ' me' : '') + '"><div><b>' + esc(p.name) + (p.me ? ' (tu)' : '') + '</b>' + (p.tm ? '<em>' + esc(p.tm) + '</em>' : '') + '</div><span>' + esc(p.role) + '</span></div>'; }).join('') + '</div>'
       : head + '<div class="az-msg">Nu am găsit pe nimeni la acest tren în ziua aleasă.</div>';
