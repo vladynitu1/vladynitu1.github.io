@@ -441,7 +441,7 @@ function dayRangeLabelA(block, day, code, oi, A){
       var all = [], docsFound = 0;
       for (var cat in CATS) {
         var meta = await getJson(DATA_DIR + '/' + cat + '/index.json');
-        var docs = EMXLuni.filter(Array.isArray(meta) ? meta : [], key);
+        var docs = EMXLuni.filter(Array.isArray(meta) ? meta : [], key).filter(function(d){ return !/^mem_/.test(String(d.id)); });
         for (var i = 0; i < docs.length; i++) {
           var data = await getJson(DATA_DIR + '/' + cat + '/' + docs[i].id + '.json');
           var rows = data && Array.isArray(data.rows) ? data.rows : [];
