@@ -199,7 +199,7 @@
   }
 
   @media (prefers-reduced-motion: reduce){
-    .ball, .ball-shadow{ animation:none !important; }
+    
   }
 
   .theme-btn{
@@ -296,7 +296,7 @@
   .action-sub{ display:none; }
   .admin-row{ justify-content:center; margin:22px 0 0; }
 </style>
-<script src="theme.js?v=8"></script>
+<script src="theme.js?v=9"></script>
 <script src="luni.js?v=1"></script>
 </head>
 <body>
@@ -725,7 +725,6 @@
 
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   render(0);
-  if(reduce) return;
 
   var preloader = document.getElementById('preloader');
   var t0 = performance.now(), hideAt = 0;

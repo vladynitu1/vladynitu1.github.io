@@ -1138,7 +1138,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     'html body *:not(code):not(pre):not(svg *){font-family:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif !important;' +
       'text-transform:none !important;letter-spacing:normal !important;font-variant-numeric:tabular-nums}' +
     /* ---------- antetul paginilor (banner) ---------- */
-    '.ed-head{background-color:#0a1220 !important;background-size:cover !important;background-position:center top !important;background-repeat:no-repeat !important;' +
+    '.ed-head{background-color:#0a1220 !important;background-size:auto 100% !important;background-position:center bottom !important;background-repeat:no-repeat !important;' +
       'border:0 !important;border-radius:0 0 24px 24px !important;box-shadow:none !important;min-height:176px;display:flex !important;flex-direction:column;justify-content:flex-end;' +
       'text-align:left !important;padding:20px 16px 18px !important;position:relative}' +
     '.ed-head::before,.ed-head::after{display:none !important}' +
@@ -1180,7 +1180,14 @@ function dayRangeLabelA(block, day, code, oi, A){
     '.actions .action-icon svg{width:20px;height:20px}' +
     '.actions .action-title{font-size:15.5px !important;font-weight:700 !important}' +
     '.actions .action-sub{display:block !important;font-size:12px !important;color:#8da0bf !important;margin-top:2px}' +
-    '.admin-row{margin:20px 16px 0 !important;width:calc(100% - 32px) !important}';
+    '.admin-row{margin:20px 16px 0 !important;width:calc(100% - 32px) !important}' +
+    /* ---------- ecrane de PC ---------- */
+    '@media(min-width:900px){' +
+      '#main>*{max-width:1040px}.ed-ban{height:300px}.ed-ban .ed-tt{left:36px;bottom:48px}.ed-ban .logo span{font-size:56px !important}.ed-hi{font-size:18px}' +
+      '#main>#azi{max-width:1008px}.actions{max-width:1008px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px !important}' +
+      '.actions .action-btn{min-height:150px;padding:22px !important}.actions .action-title{font-size:19px !important}.actions .action-sub{font-size:14px !important}' +
+      'body>.app{max-width:1280px !important}body>#app{display:block;max-width:1280px;margin:0 auto}' +
+    '}';
   document.head.appendChild(css);
 
   /* ---------- pictograme (în locul emoji) ---------- */
@@ -1196,17 +1203,17 @@ function dayRangeLabelA(block, day, code, oi, A){
 
   function sceneSvg(){
     var svg =
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 236" preserveAspectRatio="xMidYMid slice"><defs>' +
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1825 0 4000 236" preserveAspectRatio="xMidYMid slice"><defs>' +
       '<linearGradient id="edsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050a16"/><stop offset=".55" stop-color="#0f2547"/><stop offset="1" stop-color="#1b4378"/></linearGradient>' +
       '<radialGradient id="edglow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#7fb2ff" stop-opacity=".55"/><stop offset="1" stop-color="#7fb2ff" stop-opacity="0"/></radialGradient>' +
       '<linearGradient id="edgr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c1a31"/><stop offset="1" stop-color="#0a1220"/></linearGradient>' +
       '<linearGradient id="edfade" x1="0" y1="0" x2="0" y2="1"><stop offset=".62" stop-color="#0a1220" stop-opacity="0"/><stop offset="1" stop-color="#0a1220"/></linearGradient>' +
       '<radialGradient id="edred" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff4a58" stop-opacity=".9"/><stop offset="1" stop-color="#ff4a58" stop-opacity="0"/></radialGradient></defs>' +
-      '<rect width="350" height="236" fill="url(#edsky)"/>' +
+      '<rect x="-1825" width="4000" height="236" fill="url(#edsky)"/>' +
       '<g fill="#cfe0ff" opacity=".7"><circle cx="40" cy="30" r=".9"/><circle cx="92" cy="18" r=".7"/><circle cx="150" cy="40" r=".8"/><circle cx="238" cy="24" r=".9"/><circle cx="300" cy="46" r=".7"/><circle cx="318" cy="16" r=".8"/><circle cx="64" cy="62" r=".6"/></g>' +
       '<ellipse cx="175" cy="126" rx="150" ry="34" fill="url(#edglow)"/>' +
-      '<path d="M0 126 L60 118 L110 123 L175 116 L240 122 L300 117 L350 124 V236 H0Z" fill="#071022"/>' +
-      '<rect y="126" width="350" height="110" fill="url(#edgr)"/>';
+      '<path d="M-1825 124 L0 126 L60 118 L110 123 L175 116 L240 122 L300 117 L350 124 L2175 122 V236 H-1825Z" fill="#071022"/>' +
+      '<rect x="-1825" y="126" width="4000" height="110" fill="url(#edgr)"/>';
     var sl = '', i, t, y, k, xl, xr;
     for (i = 1; i <= 14; i++){
       t = Math.pow(i / 14, 1.9); y = 128 + t * 108; k = (y - 128) / 108;
@@ -1219,7 +1226,7 @@ function dayRangeLabelA(block, day, code, oi, A){
       '<g stroke="#0a1730" stroke-width="2.5"><path d="M286 140 V80"/><path d="M60 138 V94"/></g><path d="M286 84 H236 M60 98 H118" stroke="#0a1730" stroke-width="2"/>' +
       '<circle cx="236" cy="84" r="14" fill="url(#edred)"/><circle cx="236" cy="84" r="3" fill="#ff6b76"/>' +
       '<circle cx="118" cy="98" r="12" fill="#34d399" opacity=".2"/><circle cx="118" cy="98" r="2.6" fill="#5eead4"/>' +
-      '<rect width="350" height="236" fill="url(#edfade)"/></svg>';
+      '<rect x="-1825" width="4000" height="236" fill="url(#edfade)"/></svg>';
   }
 
   /* ---------- bannerul (doar pe prima pagină) ---------- */

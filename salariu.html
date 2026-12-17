@@ -128,7 +128,7 @@ input[type="text"]:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc2
 .extract-status.err .hl{color:var(--red);font-weight:700}
 .extract-status.busy{border-left-color:var(--acc)}
 </style>
-<script src="theme.js?v=8"></script>
+<script src="theme.js?v=9"></script>
 <script src="luni.js?v=1"></script>
 </head>
 <body>
@@ -140,10 +140,6 @@ input[type="text"]:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc2
     <span class="emx-dot" id="statusDot">●</span>
   </div>
   <div class="emx-tag">CALCUL SALARIU</div>
-  <div class="save-row">
-    <span class="save-badge" id="saveBadge"><span class="save-dot"></span><span id="saveText">Se încarcă...</span></span>
-    <button class="btn-reset" onclick="resetDate()">↺ RESET</button>
-  </div>
 </div>
 
 <div class="page-nav">
@@ -154,6 +150,11 @@ input[type="text"]:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc2
   <a href="intarzieri.html" class="page-nav-btn">🚆 Întârzieri</a>
   <a href="fisapontaj.html" class="page-nav-btn">📅 Pontaj</a>
 </div>
+
+<div class="save-row">
+    <span class="save-badge" id="saveBadge"><span class="save-dot"></span><span id="saveText">Se încarcă...</span></span>
+    <button class="btn-reset" onclick="resetDate()">↺ RESET</button>
+  </div>
 
 <script>
   (function(){
