@@ -214,7 +214,7 @@ main{position:relative;z-index:1;max-width:940px;margin:0 auto;padding:20px 16px
   .tc-time{width:48px;font-size:11px}
 }
 </style>
-<script src="theme.js?v=9"></script>
+<script src="theme.js?v=8"></script>
 </head>
 <body>
 
@@ -258,7 +258,7 @@ main{position:relative;z-index:1;max-width:940px;margin:0 auto;padding:20px 16px
     <h2>🔑 GitHub Token</h2>
     <div class="tok-hint">
       Sincronizare automată pe toate dispozitivele.<br>
-      Repo: <strong>vladynitu1/Vlad</strong> · Fișier: <strong>turnusuri.json</strong><br><br>
+      Repo: <strong>vladynitu1/Vlad</strong> · Fișier: <strong>turnusuri-lista.json</strong><br><br>
       <strong>Cum obții tokenul:</strong><br>
       1. Mergi pe <a href="https://github.com/settings/tokens/new" target="_blank">github.com/settings/tokens/new</a><br>
       2. Bifează permisiunea <strong>repo</strong><br>
@@ -303,7 +303,7 @@ const $=id=>document.getElementById(id);
 
 const GH_USER='vladynitu1';
 const GH_REPO='Vlad';
-const GH_FILE='turnusuri.json';
+const GH_FILE='turnusuri-lista.json';
 let ghToken=localStorage.getItem('gh_token')||'';
 
 function ghHeaders(){return{'Authorization':'token '+ghToken,'Accept':'application/vnd.github+json','Content-Type':'application/json'}}

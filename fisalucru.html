@@ -203,7 +203,7 @@
   .dl-files{display:flex; flex-wrap:wrap; gap:8px;}
   .dl-status{font-family:'Share Tech Mono',monospace; font-size:11px; color:var(--txtd); min-height:14px; margin-top:4px;}
 </style>
-<script src="theme.js?v=9"></script>
+<script src="theme.js?v=12"></script>
 <script src="luni.js?v=1"></script>
 </head>
 <body>
@@ -940,7 +940,7 @@ function renderBlocks(blocks){
     list.map((b, i) => {
       const dayHit = dayHitMap[b.id] ? '<div class="day-hit">Ziua ' + day + ': ' + escapeHtml(dayHitMap[b.id]) + '</div>' : '';
       return '<div class="block ' + (q||hasDay ? 'match':'') + '">' +
-        '<div class="block-head"><div><div class="block-name">' + escapeHtml(b.name) + '</div><div class="block-role">' + escapeHtml(b.role) + '</div></div><div class="block-idx">#' + (i+1) + '</div></div>' +
+        '<div class="block-head"><div><div class="block-name" data-person="' + escapeHtml(b.name) + '" data-role="' + escapeHtml(b.role) + '">' + escapeHtml(b.name) + '</div><div class="block-role">' + escapeHtml(b.role) + '</div></div><div class="block-idx">#' + (i+1) + '</div></div>' +
         '<div class="block-body">' + dayHit + '<div class="raw-text">' + highlight(b.text, q) + '</div></div>' +
       '</div>';
     }).join('');
@@ -1157,7 +1157,7 @@ async function runCrossSearch(){
         ? ' <span style="color:var(--grn); font-weight:600;">(ziua ' + escapeHtml(r.dayLabel) + ')</span>'
         : '';
       return '<div class="result-card">' +
-        '<div><div class="result-name">' + escapeHtml(r.name) + span + (r.lbl ? '<span class="t-hr ' + (r.lbl === 'Prezentare' ? 'pr' : 'rm') + '">' + r.lbl + '</span>' : '') + '</div>' +
+        '<div><div class="result-name" data-person="' + escapeHtml(r.name) + '" data-role="' + escapeHtml(r.role) + '">' + escapeHtml(r.name) + span + (r.lbl ? '<span class="t-hr ' + (r.lbl === 'Prezentare' ? 'pr' : 'rm') + '">' + r.lbl + '</span>' : '') + '</div>' +
         '<div class="result-meta">' + escapeHtml(r.role) + ' · ' + escapeHtml(r.category) + ' · ' + escapeHtml(r.file) + '</div>' + timesHtml(r.code) + '</div>' +
         '<div class="result-code">' + escapeHtml(r.code) + '</div>' +
       '</div>';
@@ -1496,7 +1496,7 @@ async function runTeamSearch(){
         seen.add(key); return true;
       });
     return crew.length
-      ? crew.map(c=>'<div class="crew-row"><span class="crew-name">' + escapeHtml(c.name) + '</span><span class="crew-role">' + escapeHtml(c.role) + '</span></div>').join('')
+      ? crew.map(c=>'<div class="crew-row"><span class="crew-name" data-person="' + escapeHtml(c.name) + '" data-role="' + escapeHtml(c.role) + '">' + escapeHtml(c.name) + '</span><span class="crew-role">' + escapeHtml(c.role) + '</span></div>').join('')
       : '<div class="crew-row"><span class="crew-name">— niciun coleg găsit —</span></div>';
   }
 
@@ -1598,6 +1598,19 @@ window.addEventListener('storage', function(e){
   scheduleRollover();
 })();
 </script>
+<script>
+/* ziua selectată în pagină, pentru fereastra „Programul persoanei” */
+window.EMXPersonDay = function(el){
+  try {
+    var k = activeMonthKey(), y = Math.floor(k / 12), mo = k % 12, now = new Date(), d = 0;
+    var q = el.closest('.result-card') ? state.crossDay : el.closest('.crew-row') ? state.teamDay : state.dayQuery;
+    d = parseInt(String(q || '').trim(), 10);
+    if (!(d >= 1 && d <= 31)) d = (y === now.getFullYear() && mo === now.getMonth()) ? now.getDate() : 1;
+    return y + '-' + ('0' + (mo + 1)).slice(-2) + '-' + ('0' + d).slice(-2);
+  } catch(e) { return ''; }
+};
+</script>
+<script src="azi.js?v=15" defer></script>
 <script src="sticky.js?v=1" defer></script>
 <script src="nume-auto.js?v=3" defer></script>
 <script src="status.js?v=9" defer></script>

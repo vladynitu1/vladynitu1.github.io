@@ -848,11 +848,11 @@ function dayRangeLabelA(block, day, code, oi, A){
     } catch(e){}
     return '';
   }
-  async function compute(offset, nowDate){
+  async function compute(offset, nowDate, who, whoRole){
     var now = nowDate || new Date();
     var dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
     var res = { offset:offset, dt:dt, day:dt.getDate(), dateLabel:labelOf(dt, now) };
-    var name = memberName();
+    var name = who || memberName(); res.other = !!who;
     if (!name) { res.state = 'nomember'; return res; }
     res.name = name;
     var key = dt.getFullYear() * 12 + dt.getMonth();
@@ -860,6 +860,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     var M = await loadMonth(key);
     if (!M.docs) { res.state = 'nofisa'; return res; }
     var p = findPerson(M.all, name);
+    if (whoRole && p.hits.length > 1) { var rh = p.hits.filter(function(t){ return t.block.role === whoRole; }); if (rh.length) p = { hits:rh, multi:false }; }
     if (!p.hits.length) { res.state = 'notfound'; return res; }
     if (p.multi) { res.state = 'multi'; return res; }
     var m = p.hits[0]; res.person = m.block.name; res.role = m.block.role;
@@ -918,7 +919,8 @@ function dayRangeLabelA(block, day, code, oi, A){
       '#azi .az-qb{padding:10px 16px;border-radius:9px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--acc,#ff1f3d);font-weight:700;font-size:14px;font-family:inherit;cursor:pointer}' +
       '#azi .az-qr{margin-top:10px}' +
       '#azi .az-qh{font-size:12.5px;color:var(--txtm,#c08a8a);margin-bottom:6px}#azi .az-qh b{color:var(--txt,#f0d8d8)}' +
-      '#azi .az-pp{display:flex;flex-direction:column;gap:6px}' +
+      '#azi .az-vh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;padding:8px 10px;border-radius:9px;background:var(--surf,#0d0808);border:1px solid var(--acc,#ff1f3d);font-size:14px}#azi .az-vh[hidden]{display:none}#azi .az-vh b{color:var(--acc,#ff1f3d)}#azi .az-vb{padding:6px 10px;border-radius:8px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txt,#f0d8d8);font-weight:600;font-size:12px;font-family:inherit;cursor:pointer;white-space:nowrap}' +
+      '#azi .az-p[data-person]{cursor:pointer}#azi .az-pp{display:flex;flex-direction:column;gap:6px}' +
       '#azi .az-p{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:10px;background:var(--surf2,#160c0c);border:1px solid var(--bord,#3d1414)}' +
       '#azi .az-p b{font-size:14px;font-weight:700;color:var(--txt,#f0d8d8);min-width:0;overflow-wrap:anywhere}' +
       '#azi .az-p span{flex:none;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--acc2,rgba(255,31,61,.14));color:var(--acc,#ff1f3d)}' +
@@ -934,7 +936,7 @@ function dayRangeLabelA(block, day, code, oi, A){
       '#azi .az-me b{color:var(--txt,#f0d8d8)}#azi .az-rs{padding:6px 10px;border-radius:8px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txtm,#c08a8a);font-weight:600;font-size:12px;font-family:inherit;cursor:pointer}#azi .az-rs:hover{color:var(--acc,#ff1f3d);border-color:var(--acc,#ff1f3d)}';
     document.head.appendChild(s);
   }
-  var cur = 0, pick = '', reqId = 0, lastName = '', box = null, isOpen = false;   // programul e ascuns până se apasă „Afișează programul”
+  var cur = 0, pick = '', reqId = 0, lastName = '', box = null, isOpen = false, viewName = '', viewRole = '';   // programul e ascuns până se apasă „Afișează programul”
   function tmHtml(t){
     var m = t.tm; if (!m) return '';
     var a = [m.pl && '<b>' + esc(m.pl) + '</b>', m.op && esc(m.op)].filter(Boolean).join(' ');
@@ -946,17 +948,19 @@ function dayRangeLabelA(block, day, code, oi, A){
     var dus = kind === 'dus', parts = [v.n && ('Tren <b>' + esc(v.n) + '</b>'), v.o && ('plecare <b>' + esc(v.o) + '</b>'), v.s && ('sosire <b>' + esc(v.s) + '</b>')].filter(Boolean).join(' · ');
     return '<div class="az-nav ' + kind + '"><div class="az-nl">🚆 Navetă ' + (dus ? 'dus · Ploiești → București' : 'întors · București → Ploiești') + '</div><div class="az-nv">' + parts + '</div></div>';
   }
+  function isoD(d){ return d ? d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) : ''; }
   function body(r){
     if (r.state === 'nomember') return '<div class="az-msg">Introdu numele ca să-ți arăt ziua.</div>';
     if (r.state === 'nofisa') return '<div class="az-msg">Nu există fișă încărcată pentru ' + esc(r.monthLabel) + '.</div>';
+    if (r.state === 'notfound' && r.other) return '<div class="az-msg">Nu găsesc persoana în fișele din ' + esc(r.monthLabel) + '.</div>';
     if (r.state === 'notfound') return '<div class="az-msg">Nu te găsesc în fișele din ' + esc(r.monthLabel) + '. Verifică numele sau caută în Fișa de lucru.</div>';
     if (r.state === 'multi') return '<div class="az-msg">Numele tău se potrivește cu mai multe persoane. Caută în Fișa de lucru.</div>';
-    if (r.state === 'free') return '<div class="az-msg">Nu ai tren în această zi (liber / CO / altă însemnare).</div>';
+    if (r.state === 'free') return '<div class="az-msg">' + (r.other ? 'Nu are tren' : 'Nu ai tren') + ' în această zi (liber / CO / altă însemnare).</div>';
     var nvTop = null, nvBot = null;
     r.trains.forEach(function(t){ if (t.navS && !nvTop) nvTop = t.navS; if (t.navE) nvBot = t.navE; });
     return navBox(nvTop, 'dus') + r.trains.map(function(t){
       var hr = (t.prez ? '<span class="az-chip">Prezentare <b>' + esc(t.prez) + '</b></span>' : '') + (t.rem ? '<span class="az-chip">Remizare <b>' + esc(t.rem) + '</b></span>' : '');
-      var crew = t.crew.length ? '<div class="az-cl">Cine e la tren</div><div class="az-pp">' + t.crew.map(function(c){ return '<div class="az-p"><div><b>' + esc(c.name) + '</b>' + (c.tm ? '<em>' + esc(c.tm) + '</em>' : '') + '</div><span>' + esc(c.role) + '</span></div>'; }).join('') + '</div>' : '<span>Niciun coleg găsit pe acest tren.</span>';
+      var crew = t.crew.length ? '<div class="az-cl">Cine e la tren</div><div class="az-pp">' + t.crew.map(function(c){ return '<div class="az-p" data-person="' + esc(c.name) + '" data-role="' + esc(c.role) + '" data-iso="' + isoD(r.dt) + '"><div><b>' + esc(c.name) + '</b>' + (c.tm ? '<em>' + esc(c.tm) + '</em>' : '') + '</div><span>' + esc(c.role) + '</span></div>'; }).join('') + '</div>' : '<span>Niciun coleg găsit pe acest tren.</span>';
       return '<div class="az-tr"><div class="az-code">Tren ' + esc(t.code) + (t.span ? ' <small>(ziua ' + esc(t.span) + ')</small>' : '') + '</div>' +
         (hr ? '<div class="az-hr">' + hr + '</div>' : '') + tmHtml(t) + '<div class="az-crew">' + crew + '</div></div>';
     }).join('') + navBox(nvBot, 'intors');
@@ -990,14 +994,14 @@ function dayRangeLabelA(block, day, code, oi, A){
     if (!R.docs) { qr.innerHTML = '<div class="az-msg">Nu există fișă încărcată pentru această lună.</div>'; return; }
     head += tmHtml({ tm:R.tm });
     qr.innerHTML = R.people.length
-      ? head + '<div class="az-pp">' + R.people.map(function(p){ return '<div class="az-p' + (p.me ? ' me' : '') + '"><div><b>' + esc(p.name) + (p.me ? ' (tu)' : '') + '</b>' + (p.tm ? '<em>' + esc(p.tm) + '</em>' : '') + '</div><span>' + esc(p.role) + '</span></div>'; }).join('') + '</div>'
+      ? head + '<div class="az-pp">' + R.people.map(function(p){ return '<div class="az-p' + (p.me ? ' me' : '') + '" data-person="' + esc(p.name) + '" data-role="' + esc(p.role) + '" data-iso="' + isoD(R.dt) + '"><div><b>' + esc(p.name) + (p.me ? ' (tu)' : '') + '</b>' + (p.tm ? '<em>' + esc(p.tm) + '</em>' : '') + '</div><span>' + esc(p.role) + '</span></div>'; }).join('') + '</div>'
       : head + '<div class="az-msg">Nu am găsit pe nimeni la acest tren în ziua aleasă.</div>';
   }
   /* scheletul se construiește o singură dată: inputul de dată nu mai e recreat (recrearea închidea calendarul și golea câmpul) */
   function build(){
     box.innerHTML = '<div class="az-tabs">' + ['Azi', 'Mâine', 'Poimâine'].map(function(l, i){ return '<button type="button" class="az-tab" data-o="' + i + '">' + l + '</button>'; }).join('') +
       '<label class="az-dtw"><span class="az-dtl">Data</span><input type="date" class="az-dt" aria-label="Selectează data"></label></div>' +
-      '<div class="az-date"></div><div class="az-sum"></div>' +
+      '<div class="az-vh" hidden></div><div class="az-date"></div><div class="az-sum"></div>' +
       '<button type="button" class="az-tg"></button>' +
       '<div class="az-bd" hidden></div>' +
       '<div class="az-q"><div class="az-ql">Cine e la trenul?</div><form class="az-qf"><input class="az-qi" size="1" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="Număr tren, ex. 16575" aria-label="Număr tren"><button type="submit" class="az-qb">Caută</button></form><div class="az-qr"></div></div>';
@@ -1024,6 +1028,16 @@ function dayRangeLabelA(block, day, code, oi, A){
       if (v.length < 3) { qCode = ''; qr.innerHTML = '<div class="az-msg">Scrie numărul trenului (cel puțin 3 cifre).</div>'; return; }
       qCode = v; runQuery();
     };
+    box.addEventListener('click', function(e){
+      var t = e.target; if (!t || !t.closest) return;
+      if (t.closest('.az-vb')) { viewName = ''; viewRole = ''; isOpen = true; show(); return; }
+      var el = t.closest('[data-person]'); if (!el || !box.contains(el)) return;
+      viewName = el.getAttribute('data-person'); viewRole = el.getAttribute('data-role') || '';
+      var iso = el.getAttribute('data-iso'), of = iso ? offsetOfDate(iso) : null;
+      if (of !== null) { if (of >= 0 && of <= 2) { cur = of; pick = ''; } else { cur = -1; pick = iso; } }
+      isOpen = true; show();
+      try { box.scrollIntoView({ block:'nearest', behavior:'smooth' }); } catch(x){}
+    });
     built = true;
   }
   function syncToggle(){
@@ -1046,6 +1060,8 @@ function dayRangeLabelA(block, day, code, oi, A){
     else box.querySelector('.az-dtl').textContent = 'Data';
     box.querySelector('.az-date').textContent = r ? r.dateLabel : '';
     box.querySelector('.az-sum').innerHTML = '';
+    var vh = box.querySelector('.az-vh');
+    if (viewName) { vh.hidden = false; vh.innerHTML = '<span>Programul lui <b>' + esc(viewName) + '</b></span><button type="button" class="az-vb">← Programul meu</button>'; } else { vh.hidden = true; vh.innerHTML = ''; }
     box.querySelector('.az-bd').innerHTML = (loading ? '<div class="az-msg">Se încarcă…</div>' : body(r)) +
       (r && r.person ? '<div class="az-who">' + esc(r.person) + ' · ' + esc(r.role) + '</div>' : '');
     syncToggle();
@@ -1058,7 +1074,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     paint({ dateLabel: labelOf(dt, now) }, true);
     if (qCode && changed) runQuery();      // căutarea „cine e la tren” urmează ziua aleasă în cărtonaș
     var r;
-    try { r = await compute(o); } catch(e){ if (my === reqId) { paint({ dateLabel: labelOf(dt, now) }, false); box.querySelector('.az-bd').innerHTML = '<div class="az-msg">Nu am putut încărca fișa. Încearcă din nou.</div>'; } return; }
+    try { r = await compute(o, null, viewName, viewRole); } catch(e){ if (my === reqId) { paint({ dateLabel: labelOf(dt, now) }, false); box.querySelector('.az-bd').innerHTML = '<div class="az-msg">Nu am putut încărca fișa. Încearcă din nou.</div>'; } return; }
     if (my !== reqId) return;     // între timp s-a ales altă zi
     paint(r, false);
   }
@@ -1067,17 +1083,17 @@ function dayRangeLabelA(block, day, code, oi, A){
     if (!anchor || document.getElementById('azi')) return;
     css();
     box = document.createElement('div'); box.id = 'azi'; box.style.display = 'none';
-    anchor.parentNode.insertBefore(box, anchor);
+    anchor.parentNode.insertBefore(box, anchor.nextSibling);
     function tick(){
       var n = memberName();
       if (!n) { box.style.display = 'none'; lastName = ''; return; }
-      if (n !== lastName) { lastName = n; box.style.display = ''; cur = 0; pick = ''; show(); }
+      if (n !== lastName) { lastName = n; box.style.display = ''; cur = 0; pick = ''; viewName = ''; viewRole = ''; show(); }
     }
     tick(); setInterval(tick, 2000);
     document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') { _monthCache = {}; _jc = {}; if (lastName) show(); } });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
-  window.EMXAzi = { compute:compute };
+  window.EMXAzi = { compute:compute }; window.EMXAziInline = true;
 })();
 
     })(); } catch(e){ console.error('azi', e); }
@@ -1171,21 +1187,21 @@ function dayRangeLabelA(block, day, code, oi, A){
     '#azi .az-tab.on,#azi .az-dtw.on{background:var(--acc2);border-color:var(--acc);color:#ff8a94}' +
     '#azi .az-tg{background:var(--surf2);border-color:var(--bord2)}' +
     '#azi .az-dtw{background:var(--surf2)}#azi .az-qb{background:var(--surf2);border:1px solid var(--bord2);color:var(--acc)}' +
-    '.actions{display:grid !important;grid-template-columns:1fr 1fr;gap:10px !important;width:calc(100% - 32px) !important;max-width:488px;margin:0 16px}' +
-    '.actions .action-btn{width:auto !important;min-height:118px;padding:14px !important;gap:14px !important;align-items:flex-start !important;text-align:left;' +
-      'border-radius:16px !important;background:linear-gradient(180deg,var(--surf),var(--bg)) !important;border:1px solid var(--bord) !important}' +
+    '.actions{display:grid !important;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:8px !important;width:calc(100% - 32px) !important;max-width:488px;margin:0 16px 12px !important}' +
+    '.actions .action-btn{width:auto !important;min-height:0 !important;padding:9px 4px !important;gap:4px !important;flex-direction:column !important;align-items:center !important;justify-content:center;text-align:center;' +
+      'border-radius:12px !important;background:var(--surf) !important;border:1px solid var(--bord) !important}' +
     '.actions .action-btn::before{display:none !important}' +
     '.actions .action-btn:hover{transform:none !important;border-color:var(--acc) !important}' +
-    '.actions .action-icon{width:38px;height:38px;border-radius:11px;background:var(--acc2);color:var(--acc);display:grid;place-items:center;font-size:0 !important;filter:none !important}' +
-    '.actions .action-icon svg{width:20px;height:20px}' +
-    '.actions .action-title{font-size:15.5px !important;font-weight:700 !important}' +
-    '.actions .action-sub{display:block !important;font-size:12px !important;color:#8da0bf !important;margin-top:2px}' +
+    '.actions .action-icon{width:30px;height:30px;border-radius:9px;background:var(--acc2);color:var(--acc);display:grid;place-items:center;font-size:0 !important;filter:none !important}' +
+    '.actions .action-icon svg{width:17px;height:17px}' +
+    '.actions .action-title{font-size:11.5px !important;font-weight:600 !important;line-height:1.15;text-align:center}' +
+    '.actions .action-sub{display:none !important}' +
     '.admin-row{margin:20px 16px 0 !important;width:calc(100% - 32px) !important}' +
     /* ---------- ecrane de PC ---------- */
     '@media(min-width:900px){' +
       '#main>*{max-width:1040px}.ed-ban{height:300px}.ed-ban .ed-tt{left:36px;bottom:48px}.ed-ban .logo span{font-size:56px !important}.ed-hi{font-size:18px}' +
-      '#main>#azi{max-width:1008px}.actions{max-width:1008px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px !important}' +
-      '.actions .action-btn{min-height:150px;padding:22px !important}.actions .action-title{font-size:19px !important}.actions .action-sub{font-size:14px !important}' +
+      '#main>#azi{max-width:1008px}.actions{max-width:1008px;grid-template-columns:repeat(auto-fit,minmax(110px,150px));justify-content:center;gap:12px !important}' +
+      '.actions .action-btn{padding:12px 6px !important}.actions .action-title{font-size:13px !important}' +
       'body>.app{max-width:1280px !important}body>#app{display:block;max-width:1280px;margin:0 auto}' +
     '}';
   document.head.appendChild(css);

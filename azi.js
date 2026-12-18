@@ -497,11 +497,11 @@ function dayRangeLabelA(block, day, code, oi, A){
   }
   function isoOf(off){ var n = new Date(), d = new Date(n.getFullYear(), n.getMonth(), n.getDate() + off); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   /* ---- calculul pentru o zi (offset 0/1/2 sau față de azi pentru o dată aleasă) ---- */
-  async function compute(offset, nowDate){
+  async function compute(offset, nowDate, who, whoRole){
     var now = nowDate || new Date();
     var dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
     var res = { offset:offset, dt:dt, day:dt.getDate(), dateLabel:labelOf(dt, now) };
-    var name = memberName();
+    var name = who || memberName(); res.other = !!who;
     if (!name) { res.state = 'nomember'; return res; }
     res.name = name;
     var key = dt.getFullYear() * 12 + dt.getMonth();
@@ -509,6 +509,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     var M = await loadMonth(key);
     if (!M.docs) { res.state = 'nofisa'; return res; }
     var p = findPerson(M.all, name);
+    if (whoRole && p.hits.length > 1) { var rh = p.hits.filter(function(t){ return t.block.role === whoRole; }); if (rh.length) p = { hits:rh, multi:false }; }
     if (!p.hits.length) { res.state = 'notfound'; return res; }
     if (p.multi) { res.state = 'multi'; return res; }
     var m = p.hits[0]; res.person = m.block.name; res.role = m.block.role;
@@ -534,30 +535,37 @@ function dayRangeLabelA(block, day, code, oi, A){
     if (document.getElementById('azi-css')) return;
     var s = document.createElement('style'); s.id = 'azi-css';
     s.textContent =
-      '#azi{width:100%;max-width:520px;box-sizing:border-box;margin:0 0 12px;padding:14px;border-radius:14px;text-align:left;' +
+      '#azi,#emx-pm .az-box{width:100%;max-width:520px;box-sizing:border-box;margin:0 0 12px;padding:14px;border-radius:14px;text-align:left;' +
         'background:var(--acc2,rgba(255,31,61,.14));border:1px solid var(--acc,#ff1f3d);color:var(--txt,#f0d8d8)}' +
-      '#azi .az-tabs{display:flex;gap:6px;margin-bottom:10px}' +
-      '#azi .az-tab{flex:1;padding:8px 4px;border-radius:9px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txtm,#c08a8a);font:600 13px inherit;font-family:inherit;cursor:pointer}' +
-      '#azi .az-tab.on{background:var(--acc2,rgba(255,31,61,.14));border-color:var(--acc,#ff1f3d);color:var(--acc,#ff1f3d)}' +
-      '#azi .az-tg{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;border-radius:9px;border:1px solid var(--acc,#ff1f3d);background:var(--surf,#0d0808);color:var(--txt,#f0d8d8);font:700 14px inherit;font-family:inherit;cursor:pointer}' +
-      '#azi .az-tg:hover{filter:brightness(1.15)}#azi .az-bd{margin-top:10px}' +
-      '#azi .az-date{font-size:13px;color:var(--txtm,#c08a8a);margin-bottom:8px}' +
-      '#azi .az-tr{padding:10px 0;border-top:1px solid var(--bord,#3d1414)}#azi .az-tr:first-of-type{border-top:0;padding-top:2px}' +
-      '#azi .az-code{font-size:17px;font-weight:700}#azi .az-code small{font-size:12px;font-weight:400;color:var(--txtm,#c08a8a)}' +
-      '#azi .az-hr{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}' +
-      '#azi .az-chip{font-size:13px;padding:4px 9px;border-radius:7px;background:var(--surf,#0d0808);color:var(--txt,#f0d8d8)}' +
-      '#azi .az-chip b{color:var(--acc,#ff1f3d)}' +
-      '#azi .az-crew{font-size:14px;line-height:1.45;color:var(--txt,#f0d8d8);margin-top:4px}#azi .az-crew span{color:var(--txtm,#c08a8a);font-size:12px}' +
-      '#azi .az-msg{font-size:14px;color:var(--txtm,#c08a8a);padding:6px 0}' +
-      '#azi .az-tm{margin-top:6px;font-size:13px;color:var(--txtm,#c08a8a)}#azi .az-tm b{color:var(--txt,#f0d8d8)}#azi .az-tm i{font-style:normal;color:var(--acc,#ff1f3d)}' +
-      '#azi .az-tabs .az-dt{flex:1.4;min-width:0;padding:7px 6px;border-radius:9px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txtm,#c08a8a);font:600 13px inherit;font-family:inherit;color-scheme:dark;cursor:pointer}#azi .az-tabs .az-dt.on{background:var(--acc2,rgba(255,31,61,.14));border-color:var(--acc,#ff1f3d);color:var(--acc,#ff1f3d)}' +
-      '#azi .az-nav{margin:0 0 10px;padding:10px 12px;border-radius:10px;border:2px solid var(--acc,#ff1f3d);background:var(--surf,#0d0808);box-shadow:0 0 14px var(--acc2,rgba(255,31,61,.14))}' +
-      '#azi .az-nav.intors{margin:10px 0 0}' +
-      '#azi .az-nl{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--acc,#ff1f3d)}' +
-      '#azi .az-nv{font-size:20px;font-weight:800;margin-top:3px;color:var(--txt,#f0d8d8)}#azi .az-nv b{color:var(--acc,#ff1f3d)}' +
-      '#azi .az-who{font-size:12px;color:var(--txtm,#c08a8a);margin-top:8px}' +
-      '#azi .az-me{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--bord,#3d1414);font-size:12px;color:var(--txtm,#c08a8a)}' +
-      '#azi .az-me b{color:var(--txt,#f0d8d8)}#azi .az-rs{padding:6px 10px;border-radius:8px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txtm,#c08a8a);font:600 12px inherit;font-family:inherit;cursor:pointer}#azi .az-rs:hover{color:var(--acc,#ff1f3d);border-color:var(--acc,#ff1f3d)}';
+      '#azi .az-tabs,#emx-pm .az-tabs{display:flex;gap:6px;margin-bottom:10px}' +
+      '#azi,#emx-pm .az-tab{flex:1;padding:8px 4px;border-radius:9px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txtm,#c08a8a);font:600 13px inherit;font-family:inherit;cursor:pointer}' +
+      '#azi,#emx-pm .az-tab.on{background:var(--acc2,rgba(255,31,61,.14));border-color:var(--acc,#ff1f3d);color:var(--acc,#ff1f3d)}' +
+      '#azi,#emx-pm .az-tg{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;border-radius:9px;border:1px solid var(--acc,#ff1f3d);background:var(--surf,#0d0808);color:var(--txt,#f0d8d8);font:700 14px inherit;font-family:inherit;cursor:pointer}' +
+      '#azi,#emx-pm .az-tg:hover{filter:brightness(1.15)}#azi .az-bd{margin-top:10px}' +
+      '#azi,#emx-pm .az-date{font-size:13px;color:var(--txtm,#c08a8a);margin-bottom:8px}' +
+      '#azi,#emx-pm .az-tr{padding:10px 0;border-top:1px solid var(--bord,#3d1414)}#azi .az-tr:first-of-type{border-top:0;padding-top:2px}' +
+      '#azi,#emx-pm .az-code{font-size:17px;font-weight:700}#azi .az-code small{font-size:12px;font-weight:400;color:var(--txtm,#c08a8a)}' +
+      '#azi,#emx-pm .az-hr{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}' +
+      '#azi,#emx-pm .az-chip{font-size:13px;padding:4px 9px;border-radius:7px;background:var(--surf,#0d0808);color:var(--txt,#f0d8d8)}' +
+      '#azi,#emx-pm .az-chip b{color:var(--acc,#ff1f3d)}' +
+      '#azi,#emx-pm .az-crew{font-size:14px;line-height:1.45;color:var(--txt,#f0d8d8);margin-top:4px}#azi .az-crew span{color:var(--txtm,#c08a8a);font-size:12px}' +
+      '#azi,#emx-pm .az-msg{font-size:14px;color:var(--txtm,#c08a8a);padding:6px 0}' +
+      '#azi,#emx-pm .az-tm{margin-top:6px;font-size:13px;color:var(--txtm,#c08a8a)}#azi .az-tm b{color:var(--txt,#f0d8d8)}#azi .az-tm i{font-style:normal;color:var(--acc,#ff1f3d)}' +
+      '#azi .az-tabs,#emx-pm .az-tabs .az-dt{flex:1.4;min-width:0;padding:7px 6px;border-radius:9px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txtm,#c08a8a);font:600 13px inherit;font-family:inherit;color-scheme:dark;cursor:pointer}#azi .az-tabs .az-dt.on{background:var(--acc2,rgba(255,31,61,.14));border-color:var(--acc,#ff1f3d);color:var(--acc,#ff1f3d)}' +
+      '#azi,#emx-pm .az-nav{margin:0 0 10px;padding:10px 12px;border-radius:10px;border:2px solid var(--acc,#ff1f3d);background:var(--surf,#0d0808);box-shadow:0 0 14px var(--acc2,rgba(255,31,61,.14))}' +
+      '#azi,#emx-pm .az-nav.intors{margin:10px 0 0}' +
+      '#azi,#emx-pm .az-nl{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--acc,#ff1f3d)}' +
+      '#azi,#emx-pm .az-nv{font-size:20px;font-weight:800;margin-top:3px;color:var(--txt,#f0d8d8)}#azi .az-nv b{color:var(--acc,#ff1f3d)}' +
+      '#azi,#emx-pm .az-who{font-size:12px;color:var(--txtm,#c08a8a);margin-top:8px}' +
+      '#azi,#emx-pm .az-me{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--bord,#3d1414);font-size:12px;color:var(--txtm,#c08a8a)}' +
+      '#azi,#emx-pm .az-me b{color:var(--txt,#f0d8d8)}#azi .az-rs{padding:6px 10px;border-radius:8px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txtm,#c08a8a);font:600 12px inherit;font-family:inherit;cursor:pointer}#azi .az-rs:hover{color:var(--acc,#ff1f3d);border-color:var(--acc,#ff1f3d)}';
+    s.textContent +=
+      '#emx-pm{position:fixed;inset:0;z-index:99999;display:flex;align-items:flex-start;justify-content:center;padding:max(14px,env(safe-area-inset-top)) 12px 14px;background:rgba(0,0,0,.65);overflow:auto}' +
+      '#emx-pm .az-box{width:100%;max-width:560px;box-sizing:border-box;margin:auto 0;padding:14px;border-radius:14px;background:var(--surf,#0d1420);border:1px solid var(--acc,#ff1f3d);color:var(--txt,#f0d8d8)}' +
+      '#emx-pm .pm-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}#emx-pm .pm-n{font-size:18px;font-weight:800}' +
+      '#emx-pm .pm-x{width:36px;height:36px;border-radius:9px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txt,#f0d8d8);font-size:18px;cursor:pointer}' +
+      '.az-pn,[data-person]{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}' +
+      '.az-crew .az-pn{color:var(--acc,#ff1f3d);font-weight:600}';
     document.head.appendChild(s);
   }
   var cur = 0, pick = '', reqId = 0, lastName = '', box = null, isOpen = false;   // programul e ascuns până se apasă „Afișează programul”
@@ -575,14 +583,16 @@ function dayRangeLabelA(block, day, code, oi, A){
   function body(r){
     if (r.state === 'nomember') return '<div class="az-msg">Introdu numele ca să-ți arăt ziua.</div>';
     if (r.state === 'nofisa') return '<div class="az-msg">Nu există fișă încărcată pentru ' + esc(r.monthLabel) + '.</div>';
+    if (r.state === 'notfound' && r.other) return '<div class="az-msg">Nu găsesc persoana în fișele din ' + esc(r.monthLabel) + '.</div>';
     if (r.state === 'notfound') return '<div class="az-msg">Nu te găsesc în fișele din ' + esc(r.monthLabel) + '. Verifică numele sau caută în Fișa de lucru.</div>';
     if (r.state === 'multi') return '<div class="az-msg">Numele tău se potrivește cu mai multe persoane. Caută în Fișa de lucru.</div>';
-    if (r.state === 'free') return '<div class="az-msg">Nu ai tren în această zi (liber / CO / altă însemnare).</div>';
+    if (r.state === 'free') return '<div class="az-msg">' + (r.other ? 'Nu are tren' : 'Nu ai tren') + ' în această zi (liber / CO / altă însemnare).</div>';
+    if (r.state === 'free_') return '<div class="az-msg">Nu ai tren în această zi (liber / CO / altă însemnare).</div>';
     var nvTop = null, nvBot = null;
     r.trains.forEach(function(t){ if (t.navS && !nvTop) nvTop = t.navS; if (t.navE) nvBot = t.navE; });
     return navBox(nvTop, 'dus') + r.trains.map(function(t){
       var hr = (t.prez ? '<span class="az-chip">Prezentare <b>' + esc(t.prez) + '</b></span>' : '') + (t.rem ? '<span class="az-chip">Remizare <b>' + esc(t.rem) + '</b></span>' : '');
-      var crew = t.crew.length ? 'Cu: ' + t.crew.map(function(c){ return esc(c.name) + ' <span>(' + esc(c.role) + ')</span>'; }).join(', ') : '<span>Niciun coleg găsit pe acest tren.</span>';
+      var crew = t.crew.length ? 'Cu: ' + t.crew.map(function(c){ return '<a class="az-pn" data-person="' + esc(c.name) + '" data-role="' + esc(c.role) + '">' + esc(c.name) + '</a> <span>(' + esc(c.role) + ')</span>'; }).join(', ') : '<span>Niciun coleg găsit pe acest tren.</span>';
       return '<div class="az-tr"><div class="az-code">Tren ' + esc(t.code) + (t.span ? ' <small>(ziua ' + esc(t.span) + ')</small>' : '') + '</div>' +
         (hr ? '<div class="az-hr">' + hr + '</div>' : '') + tmHtml(t) + '<div class="az-crew">' + crew + '</div></div>';
     }).join('') + navBox(nvBot, 'intors');
@@ -617,12 +627,56 @@ function dayRangeLabelA(block, day, code, oi, A){
     if (my !== reqId) return;     // între timp s-a ales altă zi
     paint(r, false);
   }
+  /* ---- fereastra „Programul persoanei”: Azi / Mâine / Poimâine / Data ---- */
+  var pm = null;
+  function dayOfIso(v){ return offsetOfDate(v); }
+  function openPerson(name, role, iso){
+    css();
+    var off = iso ? offsetOfDate(iso) : 0, st = { cur: off === null ? 0 : (off >= 0 && off <= 2 ? off : -1), pick: (off !== null && (off < 0 || off > 2)) ? iso : '', id: 0 };
+    if (pm) pm.remove();
+    pm = document.createElement('div'); pm.id = 'emx-pm';
+    document.body.appendChild(pm);
+    pm.addEventListener('click', function(e){ if (e.target === pm) close(); });
+    function close(){ if (pm) { pm.remove(); pm = null; } }
+    async function go(){
+      var my = ++st.id, o = (st.cur === -1 && st.pick) ? offsetOfDate(st.pick) : st.cur; if (o === null) { o = 0; st.cur = 0; st.pick = ''; }
+      var now = new Date(), dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + o);
+      draw({ dateLabel: labelOf(dt, now) }, true);
+      var r; try { r = await compute(o, null, name, role); } catch(e){ r = { state:'notfound', other:true, monthLabel:'', dateLabel: labelOf(dt, now) }; }
+      if (my === st.id && pm) draw(r, false);
+    }
+    function draw(r, loading){
+      if (!pm) return;
+      var L = ['Azi', 'Mâine', 'Poimâine'];
+      pm.innerHTML = '<div class="az-box"><div class="pm-h"><div class="pm-n">' + esc(name) + '</div><button type="button" class="pm-x" aria-label="Închide">✕</button></div>' +
+        '<div class="az-tabs">' + L.map(function(l, i){ return '<button type="button" class="az-tab' + (i === st.cur ? ' on' : '') + '" data-o="' + i + '">' + l + '</button>'; }).join('') +
+        '<input type="date" class="az-dt' + (st.cur === -1 && st.pick ? ' on' : '') + '" value="' + esc(st.pick) + '" title="Alege o dată"></div>' +
+        '<div class="az-date">' + esc(r.dateLabel || '') + '</div><div class="az-bd">' + (loading ? '<div class="az-msg">Se încarcă…</div>' : body(r)) +
+        (r.person ? '<div class="az-who">' + esc(r.person) + ' · ' + esc(r.role) + '</div>' : '') + '</div></div>';
+      pm.querySelector('.pm-x').onclick = close;
+      Array.prototype.forEach.call(pm.querySelectorAll('.az-tab'), function(b){ b.onclick = function(){ st.cur = +b.getAttribute('data-o'); st.pick = ''; go(); }; });
+      var d = pm.querySelector('.az-dt'); d.onchange = function(){ if (d.value) { st.pick = d.value; st.cur = -1; go(); } };
+    }
+    go();
+  }
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && pm) { pm.remove(); pm = null; } });
+  document.addEventListener('click', function(e){
+    var el = e.target.closest && e.target.closest('[data-person]'); if (!el) return;
+    if (window.EMXAziInline && el.closest('#azi')) return;      // pe prima pagină programul se arată în cardul „Azi”, nu în fereastră
+    e.preventDefault(); e.stopPropagation();
+    var iso = el.getAttribute('data-iso') || '';
+    if (!iso && pm && pm.contains(el)) { var t = pm.querySelector('.az-dt'); iso = t && t.value || isoOf(pm.querySelector('.az-tab.on') ? +pm.querySelector('.az-tab.on').getAttribute('data-o') : 0); }
+    else if (!iso && box && box.contains(el)) iso = (cur === -1 && pick) ? pick : isoOf(cur < 0 ? 0 : cur);
+    else if (!iso && typeof window.EMXPersonDay === 'function') iso = window.EMXPersonDay(el) || '';
+    openPerson(el.getAttribute('data-person'), el.getAttribute('data-role') || '', iso);
+  }, true);
+
   function init(){
     var anchor = document.getElementById('actions');
     if (!anchor || document.getElementById('azi')) return;
     css();
     box = document.createElement('div'); box.id = 'azi'; box.style.display = 'none';
-    anchor.parentNode.insertBefore(box, anchor);
+    anchor.parentNode.insertBefore(box, anchor.nextSibling);
     function tick(){
       var n = memberName();
       if (!n) { box.style.display = 'none'; lastName = ''; return; }
@@ -632,5 +686,5 @@ function dayRangeLabelA(block, day, code, oi, A){
     document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') { _monthCache = {}; _jc = {}; if (lastName) show(); } });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
-  window.EMXAzi = { compute:compute };
+  window.EMXAzi = { compute:compute, openPerson:openPerson, isoOf:isoOf };
 })();

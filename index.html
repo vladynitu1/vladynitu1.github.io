@@ -296,7 +296,7 @@
   .action-sub{ display:none; }
   .admin-row{ justify-content:center; margin:22px 0 0; }
 </style>
-<script src="theme.js?v=9"></script>
+<script src="theme.js?v=12"></script>
 <script src="luni.js?v=1"></script>
 </head>
 <body>
@@ -429,6 +429,9 @@
       <button class="gh-btn ghost" id="toggleSetupBtn">Prima configurare / conectare cu token</button>
     </div>
     <div id="connectedBox" style="display:none;">
+      <button class="gh-btn ghost" id="rstMonths" style="margin-bottom:8px;">♻ Restaurare toate lunile</button>
+      <button class="gh-btn ghost" id="rstTurnusuri" style="margin-bottom:8px;">♻ Restaurare turnusuri</button>
+      <div class="gh-note" id="rstMsg" style="white-space:pre-wrap;"></div>
       <button class="gh-btn ghost" id="changeCredsBtn" style="margin-bottom:8px;">Schimbă email / parolă</button>
       <button class="gh-btn ghost" id="ghDisconnectBtn">Deconectează</button>
     </div>
@@ -526,6 +529,15 @@
     adminOverlay.classList.add('open');
     if(!hasToken()) fetchBlob().then(function(b){ if(!b && !hasToken()){ showView('setup'); $id('setupNote').textContent = 'Nu e setat încă email/parolă. Introdu tokenul GitHub o singură dată și alege email + parolă.'; } });
   }
+  ['rstMonths', 'rstTurnusuri'].forEach(function(id){
+    $id(id).onclick = async function(){
+      var months = id === 'rstMonths', msg = $id('rstMsg');
+      if (!confirm(months ? 'Completez zilele lipsă din toate lunile, din istoricul GitHub?' : 'Restaurez turnusurile (mecanici, șefi, vânzători) din copia de rezervă?')) return;
+      msg.textContent = ''; $id('rstMonths').disabled = $id('rstTurnusuri').disabled = true;
+      await window.EMXRestore.run(months ? 'months' : 'turnusuri', function(t){ msg.textContent += t + '\n'; });
+      $id('rstMonths').disabled = $id('rstTurnusuri').disabled = false;
+    };
+  });
   function closeAdmin(){ adminOverlay.classList.remove('open'); }
   function busy(btn, on, label){ btn.disabled = on; btn.textContent = on ? 'Se verifică...' : label; }
 
@@ -1116,7 +1128,8 @@
 </script>
 
 <script src="nume-auto.js?v=2" defer></script>
-<script src="azi.js?v=12" defer></script>
+<script src="azi.js?v=15" defer></script>
+<script src="restaurare.js?v=1" defer></script>
 <script src="status.js?v=8" defer></script>
 <script src="semnatura.js?v=2" defer></script>
 </body>
