@@ -214,7 +214,7 @@ main{position:relative;z-index:1;max-width:940px;margin:0 auto;padding:20px 16px
   .tc-time{width:48px;font-size:11px}
 }
 </style>
-<script src="theme.js?v=8"></script>
+<script src="theme.js?v=13"></script>
 </head>
 <body>
 
@@ -307,7 +307,7 @@ const GH_FILE='turnusuri-lista.json';
 let ghToken=localStorage.getItem('gh_token')||'';
 
 function ghHeaders(){return{'Authorization':'token '+ghToken,'Accept':'application/vnd.github+json','Content-Type':'application/json'}}
-function saveCfg(){ghToken=$('ghTok').value.trim();localStorage.setItem('gh_token',ghToken)}
+function saveCfg(){ghToken=$('ghTok').value.trim();localStorage.setItem('gh_token',ghToken);clearTimeout(window.__emxTokT);window.__emxTokT=setTimeout(async function(){if(!ghToken||!window.EMXVerifyAdminToken)return;var ok=await EMXVerifyAdminToken(ghToken);if(ok===false){ghToken='';localStorage.removeItem('gh_token');$('ghTok').value='';showToast('Token respins: nu e contul administratorului','err')}else if(ok===true&&window.EMXMarkAdminVerified)EMXMarkAdminVerified(ghToken)},900)}
 function loadCfg(){$('ghTok').value=ghToken}
 function openTokenModal(){$('tokenOverlay').classList.add('open')}
 function closeTokenModal(){$('tokenOverlay').classList.remove('open')}

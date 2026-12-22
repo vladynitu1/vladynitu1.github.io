@@ -7,6 +7,121 @@
    Culorile de stare (verde/roșu/galben) nu se schimbă. */
 (function(){
   'use strict';
+
+  /* ---------- gardă admin ----------
+     Interfața de admin se deblochează doar cu un token GitHub al contului
+     vladynitu1, cu drept de scriere pe repo-ul site-ului. Un token al altcuiva
+     (sau unul invalid) e scos din localStorage înainte să ruleze scripturile
+     paginii, ca să nu deblocheze butoanele de admin. Verificarea reușită e
+     ținută minte 7 zile (legată de token printr-un hash), apoi se reverifică
+     în fundal. Protecția reală a datelor rămâne GitHub: scrierile în repo
+     sunt refuzate oricum pentru tokenurile fără drepturi. */
+  var ADMIN_OWNER = 'vladynitu1';
+  var ADMIN_REPO = 'vladynitu1.github.io';
+  var ADMIN_TOKEN_KEYS = ['emx_gh_token', 'gh_token', 'gh_token_am'];
+  var ADMIN_MARK_KEY = 'emx_admin_verified_v1';
+  var ADMIN_MARK_TTL = 7 * 24 * 3600 * 1000;
+
+  function adminHash(s){
+    var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (var i = 0; i < s.length; i++){
+      var ch = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(16) + (h1 >>> 0).toString(16);
+  }
+  function adminMarks(){
+    try { return JSON.parse(localStorage.getItem(ADMIN_MARK_KEY) || '{}') || {}; } catch(e){ return {}; }
+  }
+  function adminMark(tok){
+    try {
+      var m = adminMarks(); m[adminHash(tok)] = Date.now();
+      localStorage.setItem(ADMIN_MARK_KEY, JSON.stringify(m));
+    } catch(e){}
+  }
+  function adminUnmark(tok){
+    try {
+      var m = adminMarks(); delete m[adminHash(tok)];
+      localStorage.setItem(ADMIN_MARK_KEY, JSON.stringify(m));
+    } catch(e){}
+  }
+  /* true = tokenul e al adminului; false = respins sigur; null = nu s-a putut
+     verifica acum (rețea / GitHub indisponibil / limită de cereri). */
+  async function verifyAdminToken(tok){
+    if (!tok) return false;
+    var h = { 'Authorization': 'Bearer ' + tok, 'Accept': 'application/vnd.github+json' };
+    try {
+      var u = await fetch('https://api.github.com/user', { headers: h, cache: 'no-store' });
+      if (u.status === 401) return false;
+      if (!u.ok) return null;
+      var user = await u.json();
+      if (!user || String(user.login || '').toLowerCase() !== ADMIN_OWNER) return false;
+      var r = await fetch('https://api.github.com/repos/' + ADMIN_OWNER + '/' + ADMIN_REPO, { headers: h, cache: 'no-store' });
+      if (r.status === 401 || r.status === 404) return false;
+      if (!r.ok) return null;
+      var repo = await r.json();
+      if (repo && repo.permissions && repo.permissions.push === false) return false;
+      return true;
+    } catch(e){ return null; }
+  }
+  window.EMXVerifyAdminToken = verifyAdminToken;
+  window.EMXMarkAdminVerified = adminMark;
+
+  (function adminGuard(){
+    var entries = [];
+    try {
+      ADMIN_TOKEN_KEYS.forEach(function(k){
+        var v = localStorage.getItem(k);
+        if (v) entries.push({ key: k, tok: v });
+      });
+    } catch(e){ return; }
+    if (!entries.length) return;
+    var marks = adminMarks(), now = Date.now();
+    var stale = {}, unknown = {};
+    entries.forEach(function(en){
+      var t = marks[adminHash(en.tok)];
+      if (t && now - t < ADMIN_MARK_TTL) return;
+      if (t) stale[en.tok] = true;
+      else unknown[en.tok] = true;
+    });
+    /* Token fără verificare anterioară: scos imediat, înainte de scripturile
+       paginii. Dacă se dovedește valid, e pus înapoi și pagina se reîncarcă. */
+    var held = entries.filter(function(en){ return unknown[en.tok]; });
+    held.forEach(function(en){ try { localStorage.removeItem(en.key); } catch(e){} });
+
+    var toCheck = {};
+    Object.keys(unknown).forEach(function(t){ toCheck[t] = 'held'; });
+    Object.keys(stale).forEach(function(t){ if (!toCheck[t]) toCheck[t] = 'stale'; });
+    Object.keys(toCheck).forEach(function(tok){
+      verifyAdminToken(tok).then(function(ok){
+        if (ok === true){
+          adminMark(tok);
+          if (toCheck[tok] === 'held'){
+            held.filter(function(en){ return en.tok === tok; })
+                .forEach(function(en){ try { localStorage.setItem(en.key, tok); } catch(e){} });
+            location.reload();
+          }
+        } else if (ok === false){
+          adminUnmark(tok);
+          var removed = false;
+          entries.filter(function(en){ return en.tok === tok; }).forEach(function(en){
+            try {
+              if (localStorage.getItem(en.key) === tok){ localStorage.removeItem(en.key); removed = true; }
+            } catch(e){}
+          });
+          if (removed && toCheck[tok] === 'stale') location.reload();
+        } else if (toCheck[tok] === 'held'){
+          /* Nu s-a putut verifica (offline etc.): tokenul rămâne, dar pagina
+             asta rămâne fără admin; verificarea se reia la următoarea încărcare. */
+          held.filter(function(en){ return en.tok === tok; })
+              .forEach(function(en){ try { localStorage.setItem(en.key, tok); } catch(e){} });
+        }
+      });
+    });
+  })();
   var RAW  = 'https://raw.githubusercontent.com/vladynitu1/vladynitu1.github.io/main/data/theme.json';
   var KEY  = 'emx_theme';
 

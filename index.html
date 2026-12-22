@@ -296,7 +296,7 @@
   .action-sub{ display:none; }
   .admin-row{ justify-content:center; margin:22px 0 0; }
 </style>
-<script src="theme.js?v=12"></script>
+<script src="theme.js?v=13"></script>
 <script src="luni.js?v=1"></script>
 </head>
 <body>
@@ -442,8 +442,8 @@
   // ── GitHub token gate (same key used across the EMX suite) ──
   var TOKEN_KEY = 'emx_gh_token';
   function getToken(){ return localStorage.getItem(TOKEN_KEY) || ''; }
-  function setToken(t){ localStorage.setItem(TOKEN_KEY, t); }
-  function clearToken(){ localStorage.removeItem(TOKEN_KEY); }
+  function setToken(t){ localStorage.setItem(TOKEN_KEY, t); if (window.EMXMarkAdminVerified) EMXMarkAdminVerified(t); }
+  function clearToken(){ localStorage.removeItem(TOKEN_KEY); try { localStorage.removeItem('emx_admin_verified_v1'); } catch(e){} }
   function hasToken(){ return !!getToken(); }
 
   var adminBtn = document.getElementById('adminBtn');
@@ -496,8 +496,10 @@
     if(!p.ok) throw new Error('Nu am putut salva în repo (' + p.status + '). Tokenul trebuie să aibă drept de scriere pe vladynitu1.github.io.');
   }
   async function verifyToken(tok){
-    var res = await fetch('https://api.github.com/repos/vladynitu1/Vlad', { headers:{ 'Authorization':'token ' + tok, 'Accept':'application/vnd.github+json' } });
-    return res.ok;
+    /* Doar tokenul contului vladynitu1, cu drept de scriere pe repo.
+       Verificarea e în theme.js (gardă admin), încărcat pe toate paginile. */
+    if (window.EMXVerifyAdminToken) return (await EMXVerifyAdminToken(tok)) === true;
+    return false;
   }
 
   function showView(mode){
