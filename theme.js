@@ -1112,6 +1112,78 @@ function dayRangeLabelA(block, day, code, oi, A){
       ? head + '<div class="az-pp">' + R.people.map(function(p){ return '<div class="az-p' + (p.me ? ' me' : '') + '" data-person="' + esc(p.name) + '" data-role="' + esc(p.role) + '" data-iso="' + isoD(R.dt) + '"><div><b>' + esc(p.name) + (p.me ? ' (tu)' : '') + '</b>' + (p.tm ? '<em>' + esc(p.tm) + '</em>' : '') + '</div><span>' + esc(p.role) + '</span></div>'; }).join('') + '</div>'
       : head + '<div class="az-msg">Nu am găsit pe nimeni la acest tren în ziua aleasă.</div>';
   }
+  function fold(area, btn, open, show){
+    var a = box.querySelector(area), b = box.querySelector(btn);
+    a.hidden = !open; b.hidden = !show;
+    b.textContent = open ? 'Ascunde programul ▲' : 'Afișează programul ▼';
+    b.onclick = function(){ fold(area, btn, !open, true); };
+  }
+  var pReq = 0, pName = '', pMonth = false;
+  function selDate(){
+    var now = new Date(), off = cur === -1 && pick ? offsetOfDate(pick) : Math.max(cur, 0);
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() + (off || 0));
+  }
+  async function monthHtml(hits, dt, key){
+    var now = new Date(), y = dt.getFullYear(), m = dt.getMonth(), rows = [], last = new Date(y, m + 1, 0).getDate();
+    try { await loadTurnusSets(y); } catch(e){}
+    for (var d = 1; d <= last; d++){
+      var parts = [], seen = {};
+      for (var i = 0; i < hits.length; i++){
+        var codes = hits[i].block.dayCodes[d] || [];
+        for (var j = 0; j < codes.length; j++){
+          var c = normTok(codes[j]); if (!c || seen[c]) continue; seen[c] = 1;
+          var train = /\d/.test(c), tm = train ? await timesOf(hits[i], d, c) : '';
+          parts.push('<b>' + (train ? 'Tren ' : '') + esc(c) + '</b>' + (tm ? '<em>' + esc(tm) + '</em>' : '') + (train ? tmHtml({ tm:trTimes(c) }) : ''));
+        }
+      }
+      var today = d === now.getDate() && m === now.getMonth() && y === now.getFullYear();
+      rows.push('<div class="az-p' + (today ? ' me' : '') + '"><div>' + (parts.join('<br>') || '—') + '</div><span>' + DN[new Date(y, m, d).getDay()] + ' ' + d + '</span></div>');
+    }
+    return '<div class="az-qh"><b>' + esc(hits[0].block.name) + '</b> · ' + esc(EMXLuni.labelOf(key)) + '</div><div class="az-pp">' + rows.join('') + '</div>';
+  }
+  async function showPerson(){
+    if (!pName) return;
+    var pr = box.querySelector('.az-pr'), my = ++pReq, dt = selDate(), key = dt.getFullYear() * 12 + dt.getMonth();
+    pr.innerHTML = '<div class="az-msg">Se caută…</div>';
+    try {
+      var M = await loadMonth(key), hits = findPerson(M.all.filter(function(o){ return !/neidentificat/i.test(o.block.name); }), pName).hits, html;
+      if (!hits.length) html = '<div class="az-msg">Nu găsesc persoana în fișele din ' + esc(EMXLuni.labelOf(key)) + '.</div>';
+      else if (pMonth) html = await monthHtml(hits, dt, key);
+      else {
+        var now = new Date(), off = Math.round((Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate()) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+        var r = await compute(off, null, hits[0].block.name);
+        html = '<div class="az-qh"><b>' + esc(hits[0].block.name) + '</b> · ' + esc(r.dateLabel) + '</div>' + body(r);
+      }
+      if (my === pReq) pr.innerHTML = html;
+    } catch(e){ if (my === pReq) pr.innerHTML = '<div class="az-msg">Nu am putut încărca fișa. Încearcă din nou.</div>'; }
+  }
+  function bindPerson(){
+    var inp = box.querySelector('.az-pi'), list = box.querySelector('.az-sg'), sq = 0;
+    function go(name, month){
+      list.hidden = true; if (name.length < 2) return;
+      inp.value = pName = name; pMonth = month; inp.blur();
+      fold('.az-pr', '.az-pt', true, true); showPerson();
+    }
+    async function suggest(){
+      var q = toks(inp.value).join(' '), my = ++sq;
+      if (!q) { list.hidden = true; return; }
+      var dt = selDate(), M = await loadMonth(dt.getFullYear() * 12 + dt.getMonth());
+      if (my !== sq) return;
+      var seen = {}, first = [], rest = [];
+      M.all.forEach(function(o){
+        var n = o.block.name, k = toks(n).join(' ');
+        if (seen[n] || /neidentificat/i.test(n) || k.indexOf(q) < 0) return; seen[n] = 1;
+        ((' ' + k).indexOf(' ' + q) >= 0 ? first : rest).push(n);
+      });
+      var names = first.sort().concat(rest.sort());
+      list.innerHTML = names.length ? names.map(function(n){ return '<button type="button" class="az-tab" data-n="' + esc(n) + '">' + esc(n) + '</button>'; }).join('') : '<div class="az-msg">Niciun nume găsit.</div>';
+      list.hidden = false;
+    }
+    inp.addEventListener('input', suggest);
+    list.onclick = function(e){ var el = e.target.closest('[data-n]'); if (el) go(el.getAttribute('data-n'), false); };
+    box.querySelector('.az-pf').onsubmit = function(e){ e.preventDefault(); go(inp.value.trim(), false); };
+    box.querySelector('.az-pm').onclick = function(){ go(inp.value.trim(), true); };
+  }
   /* scheletul se construiește o singură dată: inputul de dată nu mai e recreat (recrearea închidea calendarul și golea câmpul) */
   function build(){
     box.innerHTML = '<div class="az-tabs">' + ['Azi', 'Mâine', 'Poimâine'].map(function(l, i){ return '<button type="button" class="az-tab" data-o="' + i + '">' + l + '</button>'; }).join('') +
@@ -1119,7 +1191,9 @@ function dayRangeLabelA(block, day, code, oi, A){
       '<div class="az-vh" hidden></div><div class="az-date"></div><div class="az-sum"></div>' +
       '<button type="button" class="az-tg"></button>' +
       '<div class="az-bd" hidden></div>' +
-      '<div class="az-q"><div class="az-ql">Cine e la trenul?</div><form class="az-qf"><input class="az-qi" size="1" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="Număr tren, ex. 16575" aria-label="Număr tren"><button type="submit" class="az-qb">Caută</button></form><div class="az-qr"></div></div>';
+      '<div class="az-q"><div class="az-ql">Cine e la trenul?</div><form class="az-qf"><input class="az-qi" size="1" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="Număr tren, ex. 16575" aria-label="Număr tren"><button type="submit" class="az-qb">Caută</button></form><button type="button" class="az-tg az-qt" hidden></button><div class="az-qr"></div></div>' +
+      '<div class="az-q"><div class="az-ql">Programul unei persoane</div><form class="az-qf az-pf"><input class="az-qi az-pi" size="1" autocomplete="off" placeholder="Scrie numele" aria-label="Numele persoanei"><button type="submit" class="az-qb">Caută</button><button type="button" class="az-qb az-pm">Afișează toată luna</button></form><div class="az-sg" hidden></div><button type="button" class="az-tg az-pt" hidden></button><div class="az-pr"></div></div>';
+    bindPerson();
     var qi0 = box.querySelector('.az-qi'), tapAt = 0;   /* tastatura se deschide doar când atingi tu câmpul */
     function lock(){ qi0.readOnly = true; qi0.setAttribute('inputmode', 'none'); }
     function unlock(){ tapAt = Date.now(); qi0.readOnly = false; qi0.setAttribute('inputmode', 'numeric'); }
@@ -1141,7 +1215,7 @@ function dayRangeLabelA(block, day, code, oi, A){
       var v = box.querySelector('.az-qi').value.replace(/\D/g, '');
       var qr = box.querySelector('.az-qr');
       if (v.length < 3) { qCode = ''; qr.innerHTML = '<div class="az-msg">Scrie numărul trenului (cel puțin 3 cifre).</div>'; return; }
-      qCode = v; runQuery();
+      qCode = v; fold('.az-qr', '.az-qt', true, false); runQuery().then(function(){ fold('.az-qr', '.az-qt', true, true); });
     };
     box.addEventListener('click', function(e){
       var t = e.target; if (!t || !t.closest) return;
@@ -1182,6 +1256,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     syncToggle();
   }
   async function show(){
+    pMonth = false; showPerson();
     var my = ++reqId, o = (cur === -1 && pick) ? offsetOfDate(pick) : cur;
     if (o === null) { o = 0; cur = 0; pick = ''; }
     var changed = o !== curOff; curOff = o;

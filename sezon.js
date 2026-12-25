@@ -12,6 +12,15 @@
     '.sz-text{display:none}html.sz-craciun .sz-text{display:block;margin-top:6px;font-size:22px;font-weight:700;color:#fff;text-shadow:0 0 12px #ff2d3f}';
   document.head.appendChild(st);
 
+  /* toate paginile folosesc toată lățimea ecranului, pe telefon și pe PC */
+  var lat = document.createElement('style');
+  lat.textContent = 'html body main,html body .app,html body #app,html body #container,html body .wrap,html body .nav,html body .bar,html body .lockc,html body #main>*,html body #main>#azi,html body #azi,html body .actions{max-width:none !important}' +
+    'html body .actions{grid-template-columns:repeat(auto-fit,minmax(76px,1fr)) !important}' +
+    '#azi [hidden]{display:none !important}' +
+    '#azi .az-pf{gap:6px}#azi .az-pf .az-pi{flex:1 1 0;min-width:0;width:0}#azi .az-pf .az-qb{flex:0 0 auto;padding-left:10px;padding-right:10px}#azi .az-pf .az-pm{font-size:12px;white-space:nowrap}' +
+    '#azi .az-sg{max-height:260px;overflow:auto;margin-top:6px}#azi .az-sg .az-tab{display:block;width:100%;text-align:left;margin-bottom:4px}';
+  document.head.appendChild(lat);
+
   function sync(){
     document.documentElement.classList.toggle('sz-craciun', theme() === 'craciun');
     var hi = document.querySelector('.ed-hi');
