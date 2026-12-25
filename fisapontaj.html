@@ -330,7 +330,7 @@ function mergeShared(){}
 function localTN(){if(ghToken)return TN;const L={};Object.keys(TN).forEach(k=>{if(!isShared(k))L[k]=TN[k]});return L}
 const MO=['Ianuarie','Februarie','Martie','Aprilie','Mai','Iunie','Iulie','August','Septembrie','Octombrie','Noiembrie','Decembrie'];
 const DZ=['Dum','Lun','Mar','Mie','Joi','Vin','Sâm'];
-const FH={'1-1':'Anul Nou','1-2':'Anul Nou','1-24':'Ziua Unirii','5-1':'1 Mai','6-1':'Ziua Copilului','8-15':'Sf. Maria','11-30':'Sf. Andrei','12-1':'Ziua Națională','12-25':'Crăciun','12-26':'Crăciun'};
+const FH={'1-1':'Anul Nou','1-2':'Anul Nou','1-6':'Boboteaza','1-7':'Sf. Ion','1-24':'Ziua Unirii','5-1':'1 Mai','6-1':'Ziua Copilului','8-15':'Sf. Maria','11-30':'Sf. Andrei','12-1':'Ziua Națională','12-25':'Crăciun','12-26':'Crăciun'};
 function buildHols(y){
   const h={...FH};
   const a=y%4,b=y%7,c=y%19,d=(19*c+15)%30,e=(2*a+4*b-d+34)%7;
