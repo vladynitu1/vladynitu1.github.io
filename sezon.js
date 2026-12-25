@@ -20,10 +20,10 @@
     }
   }
 
-  var W = 390, H = 340, TAU = Math.PI * 2;
+  var W = 390, H = 700, TAU = Math.PI * 2;
   function rnd(a, b){ return a + Math.random() * (b - a); }
-  var snow = [], i; for (i = 0; i < 90; i++) snow.push([rnd(0, W), rnd(0, H), rnd(.5, 2.2)]);
-  var stars = []; for (i = 0; i < 60; i++) stars.push([rnd(0, W), rnd(0, H * .7), rnd(.3, 1.1), rnd(0, 6)]);
+  var snow = [], i; for (i = 0; i < 90; i++) snow.push([rnd(0, 1), rnd(0, 1), rnd(.5, 2.4)]);
+  var stars = []; for (i = 0; i < 60; i++) stars.push([rnd(0, 1), rnd(0, .75), rnd(.3, 1.1), rnd(0, 6)]);
 
   function path(g, d){ g.fill(new Path2D(d)); }
   function line(g, pts, w){ g.lineWidth = w; g.beginPath(); g.moveTo(pts[0], pts[1]); for (var k = 2; k < pts.length; k += 2) g.lineTo(pts[k], pts[k + 1]); g.stroke(); }
@@ -56,9 +56,10 @@
   function craciun(g, t){
     var sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#030817'); sky.addColorStop(1, '#17355c');
     g.fillStyle = sky; g.fillRect(0, 0, W, H);
-    stars.forEach(function(s){ g.globalAlpha = .4 + .4 * Math.sin(t * 2 + s[3]); g.fillStyle = '#fff'; g.fillRect(s[0], s[1], s[2], s[2]); }); g.globalAlpha = 1;
+    stars.forEach(function(s){ g.globalAlpha = .4 + .4 * Math.sin(t * 2 + s[3]); g.fillStyle = '#fff'; g.fillRect(s[0] * W, s[1] * H, s[2], s[2]); }); g.globalAlpha = 1;
+    g.save(); g.translate(W / 2 - 195, H * .4 - 140);
     var halo = g.createRadialGradient(215, 125, 60, 215, 125, 180); halo.addColorStop(0, 'rgba(200,220,255,.45)'); halo.addColorStop(1, 'rgba(200,220,255,0)');
-    g.fillStyle = halo; g.fillRect(0, 0, W, H);
+    g.fillStyle = halo; g.beginPath(); g.arc(215, 125, 180, 0, TAU); g.fill();
     var moon = g.createRadialGradient(190, 100, 10, 215, 125, 100); moon.addColorStop(0, '#fffdf2'); moon.addColorStop(.75, '#e6e3d3'); moon.addColorStop(1, '#bfc3c4');
     g.fillStyle = moon; g.beginPath(); g.arc(215, 125, 98, 0, TAU); g.fill();
     g.fillStyle = 'rgba(120,125,130,.16)';
@@ -68,12 +69,14 @@
     g.strokeStyle = col; g.beginPath(); g.moveTo(98, 160); g.quadraticCurveTo(160, 185, 205, 142); g.quadraticCurveTo(260, 165, 336, 98); g.lineWidth = 1.2; g.stroke();
     g.save(); g.translate(75, 172); g.rotate(-.12); santa(g, 0, 0, col); g.restore();
     deer(g, 170, 149, p + 4.2, col); deer(g, 232, 131, p + 2.8, col); deer(g, 294, 113, p + 1.4, col); deer(g, 345, 92, p, col, true);
-    g.restore();
+    g.restore(); g.restore();
+    g.save(); g.translate(0, H - 340); g.scale(W / 390, 1);
     g.fillStyle = '#0b1526'; path(g, 'M0 292Q60 262 130 286T270 278T390 270V340H0Z');
     [[22,282],[48,278],[338,272],[366,276],[312,280]].forEach(function(a){ path(g, 'M' + a[0] + ' ' + (a[1] - 34) + 'l13 36h-26z'); });
     g.fillStyle = '#ffc766'; [[96,281],[104,281],[252,281],[283,278]].forEach(function(a){ g.fillRect(a[0], a[1], 3, 4); });
+    g.restore();
     g.fillStyle = '#fff';
-    snow.forEach(function(s){ g.globalAlpha = .35 + s[2] / 4; g.beginPath(); g.arc((s[0] + Math.sin(t + s[1]) * 8 + W) % W, (s[1] + t * s[2] * 22) % H, s[2], 0, TAU); g.fill(); });
+    snow.forEach(function(s){ g.globalAlpha = .35 + s[2] / 4; g.beginPath(); g.arc((s[0] * W + Math.sin(t + s[1] * 40) * 8 + W) % W, (s[1] * H + t * s[2] * 26) % H, s[2], 0, TAU); g.fill(); });
     g.globalAlpha = 1; title(g, 'Crăciun Fericit!', '#e3132c');
   }
 
@@ -84,7 +87,7 @@
     g.globalCompositeOperation = 'lighter';
     if (t >= next){
       next = t + rnd(.22, .5);
-      var x = rnd(60, W - 60), y = rnd(55, 190), hue = [0, 42, 130, 200, 285, 325][Math.random() * 6 | 0], v = rnd(75, 120);
+      var x = rnd(50, W - 50), y = rnd(H * .08, H * .62), hue = [0, 42, 130, 200, 285, 325][Math.random() * 6 | 0], v = rnd(100, 175);
       for (var n = 0; n < 110; n++){ var a = rnd(0, TAU), r = v * Math.sqrt(rnd(.1, 1)); sparks.push([x, y, Math.cos(a) * r, Math.sin(a) * r, 1, hue]); }
     }
     g.lineWidth = 1.8; g.lineCap = 'round';
@@ -97,18 +100,23 @@
     g.globalCompositeOperation = 'source-over'; title(g, 'La mulți ani!', '#b8860b');
   }
   function title(g, text, edge){
-    g.font = '700 36px Georgia, serif'; g.textAlign = 'center'; g.lineJoin = 'round';
-    g.lineWidth = 5; g.strokeStyle = edge; g.strokeText(text, W / 2, 322); g.fillStyle = '#fff'; g.fillText(text, W / 2, 322);
+    g.font = '700 40px Georgia, serif'; g.textAlign = 'center'; g.lineJoin = 'round';
+    g.lineWidth = 5; g.strokeStyle = edge; g.strokeText(text, W / 2, H * .585); g.fillStyle = '#fff'; g.fillText(text, W / 2, H * .585);
   }
 
   function loader(){
     var pre = document.getElementById('preloader'), stage = pre && pre.querySelector('.ball-stage');
     if (!stage) return;
     var old = Array.prototype.slice.call(stage.children), cv = document.createElement('canvas');
-    var dpr = Math.min(window.devicePixelRatio || 1, 2); cv.width = W * dpr; cv.height = H * dpr;
-    cv.style.cssText = 'display:none;width:min(94vw,420px);height:auto;border-radius:18px';
-    stage.appendChild(cv);
-    var g = cv.getContext('2d'); g.scale(dpr, dpr);
+    var dpr = Math.min(window.devicePixelRatio || 1, 2), g = cv.getContext('2d');
+    cv.style.cssText = 'display:none;position:fixed;left:0;top:0;width:100%;height:100%;z-index:0';
+    Array.prototype.forEach.call(pre.children, function(e){ if (e !== stage){ e.style.position = 'relative'; e.style.zIndex = 1; } });
+    pre.insertBefore(cv, pre.firstChild);
+    function fit(){
+      var w = window.innerWidth, h = window.innerHeight, k = Math.min(w / 390, h / 600);
+      W = w / k; H = h / k; cv.width = w * dpr; cv.height = h * dpr; g.setTransform(dpr * k, 0, 0, dpr * k, 0, 0); sparks = [];
+    }
+    fit(); window.addEventListener('resize', fit);
     var mode = null, t0 = performance.now(), end = 0;
     (function loop(now){
       if (pre.classList.contains('hide')){ end = end || now; if (now - end > 900) return; }
@@ -117,7 +125,6 @@
         mode = m; sparks = []; g.clearRect(0, 0, W, H);
         old.forEach(function(e){ e.style.display = m ? 'none' : ''; });
         cv.style.display = m ? 'block' : 'none';
-        stage.style.width = stage.style.height = m ? 'auto' : '';
       }
       if (m) m(g, Math.max(0, now - t0) / 1000);
       requestAnimationFrame(loop);

@@ -204,7 +204,7 @@
   .dl-status{font-family:'Share Tech Mono',monospace; font-size:11px; color:var(--txtd); min-height:14px; margin-top:4px;}
 </style>
 <script src="theme.js?v=13"></script>
-<script src="sezon.js?v=1" defer></script>
+<script src="sezon.js?v=2" defer></script>
 <script src="luni.js?v=1"></script>
 </head>
 <body>
@@ -1453,6 +1453,21 @@ async function renderTeam(){
   });
 }
 
+/* Caută ca „Programul meu” de pe prima pagină: „Nitu Ionut Vladut” găsește și fișa „NITU IONUT”. */
+function matchPeople(all, query){
+  const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const toks = s => fold(s).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+  const q = toks(query); if (!q.length) return [];
+  const same = all.filter(t => toks(t.block.name).sort().join(' ') === q.slice().sort().join(' '));
+  if (same.length) return same;
+  const part = all.filter(t => fold(t.block.name).includes(fold(query).trim()));
+  if (part.length || q.length < 2) return part;
+  const short = all.filter(t => { const n = toks(t.block.name); return n.length >= 2 && n[0] === q[0] && n.every(x => q.includes(x)); });
+  const best = Math.max(0, ...short.map(t => toks(t.block.name).length));
+  if (best) return short.filter(t => toks(t.block.name).length === best);
+  return all.filter(t => { const n = toks(t.block.name); return q.every(x => n.includes(x)); });
+}
+
 async function runTeamSearch(){
   const holder = document.getElementById('team-results');
   const nameQ = normalize(state.teamName);
@@ -1470,7 +1485,7 @@ async function runTeamSearch(){
   holder.innerHTML = '<div class="empty">Se caută în ' + escapeHtml(EMXLuni.labelOf(activeMonthKey())) + '...</div>';
 
   const all = await getAllTaggedBlocks();
-  const matches = all.filter(t => normalize(t.block.name).includes(nameQ));
+  const matches = matchPeople(all, state.teamName);
 
   if(matches.length === 0){
     holder.innerHTML = '<div class="empty">Niciun angajat găsit cu numele „' + escapeHtml(state.teamName) + '” în ' + escapeHtml(EMXLuni.labelOf(activeMonthKey())) + '.</div>';
