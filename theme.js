@@ -1076,11 +1076,27 @@ function dayRangeLabelA(block, day, code, oi, A){
     return navBox(nvTop, 'dus') + r.trains.map(function(t){
       var hr = (t.prez ? '<span class="az-chip">Prezentare <b>' + esc(t.prez) + '</b></span>' : '') + (t.rem ? '<span class="az-chip">Remizare <b>' + esc(t.rem) + '</b></span>' : '');
       var crew = t.crew.length ? '<div class="az-cl">Cine e la tren</div><div class="az-pp">' + t.crew.map(function(c){ return '<div class="az-p" data-person="' + esc(c.name) + '" data-role="' + esc(c.role) + '" data-iso="' + isoD(r.dt) + '"><div><b>' + esc(c.name) + '</b>' + (c.tm ? '<em>' + esc(c.tm) + '</em>' : '') + '</div><span>' + esc(c.role) + '</span></div>'; }).join('') + '</div>' : '<span>Niciun coleg găsit pe acest tren.</span>';
-      return '<div class="az-tr"><div class="az-code">Tren ' + esc(t.code) + (t.span ? ' <small>(ziua ' + esc(t.span) + ')</small>' : '') + '</div>' +
+      return '<div class="az-tr"><div class="az-code">Tren ' + trLink(t.code, isoD(r.dt)) + (t.span ? ' <small>(ziua ' + esc(t.span) + ')</small>' : '') + '</div>' +
         (hr ? '<div class="az-hr">' + hr + '</div>' : '') + tmHtml(t) + '<div class="az-crew">' + crew + '</div></div>';
     }).join('') + navBox(nvBot, 'intors');
   }
-  var curOff = 0, qCode = '', built = false;
+  var curOff = 0, qCode = '', qOff = null, built = false;
+  function trLink(code, iso){
+    return String(code).split('/').map(function(x){
+      return /\d{3}/.test(x) ? '<span data-tren="' + esc(x.trim()) + '" data-iso="' + iso + '" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px">' + esc(x) + '</span>' : esc(x);
+    }).join('/');
+  }
+  /* apăsare pe un număr de tren: rezultatul apare în „Cine e la trenul?” */
+  function openTrain(code, iso){
+    if (!built) return;
+    var off = iso ? offsetOfDate(iso) : null;
+    qCode = String(code).replace(/\D/g, ''); qOff = off === null ? curOff : off;
+    box.querySelector('.az-qi').value = qCode;
+    function go(){ box.querySelector('.az-q').scrollIntoView({ block:'start', behavior:'smooth' }); }
+    fold('.az-qr', '.az-qt', true, false);
+    var p = runQuery(); go();
+    p.then(function(){ fold('.az-qr', '.az-qt', true, true); go(); });
+  }
   function roleRank(r){ r = normalize(r || ''); return /mecanic/.test(r) ? 0 : /sef/.test(r) ? 1 : 2; }
   /* cine e la un tren într-o zi: toți din fișe (mecanic, șef tren, vânzători) */
   async function whoOnTrain(offset, code){
@@ -1102,9 +1118,9 @@ function dayRangeLabelA(block, day, code, oi, A){
     var qr = box.querySelector('.az-qr'); if (!qr) return;
     if (!qCode) { qr.innerHTML = ''; return; }
     qr.innerHTML = '<div class="az-msg">Se caută…</div>';
-    var off = curOff, code = qCode, R;
+    var off = qOff === null ? curOff : qOff, code = qCode, R;
     try { R = await whoOnTrain(off, code); } catch(e){ qr.innerHTML = '<div class="az-msg">Nu am putut încărca fișa. Încearcă din nou.</div>'; return; }
-    if (off !== curOff || code !== qCode) return;
+    if (off !== (qOff === null ? curOff : qOff) || code !== qCode) return;
     var head = '<div class="az-qh">Tren <b>' + esc(code) + '</b> · ' + esc(labelOf(R.dt, R.now)) + '</div>';
     if (!R.docs) { qr.innerHTML = '<div class="az-msg">Nu există fișă încărcată pentru această lună.</div>'; return; }
     head += tmHtml({ tm:R.tm });
@@ -1133,7 +1149,7 @@ function dayRangeLabelA(block, day, code, oi, A){
         for (var j = 0; j < codes.length; j++){
           var c = normTok(codes[j]); if (!c || seen[c]) continue; seen[c] = 1;
           var train = /\d/.test(c), tm = train ? await timesOf(hits[i], d, c) : '';
-          parts.push('<b>' + (train ? 'Tren ' : '') + esc(c) + '</b>' + (tm ? '<em>' + esc(tm) + '</em>' : '') + (train ? tmHtml({ tm:trTimes(c) }) : ''));
+          parts.push('<b>' + (train ? 'Tren ' + trLink(c, isoD(new Date(y, m, d))) : esc(c)) + '</b>' + (tm ? '<em>' + esc(tm) + '</em>' : '') + (train ? tmHtml({ tm:trTimes(c) }) : ''));
         }
       }
       var today = d === now.getDate() && m === now.getMonth() && y === now.getFullYear();
@@ -1215,10 +1231,12 @@ function dayRangeLabelA(block, day, code, oi, A){
       var v = box.querySelector('.az-qi').value.replace(/\D/g, '');
       var qr = box.querySelector('.az-qr');
       if (v.length < 3) { qCode = ''; qr.innerHTML = '<div class="az-msg">Scrie numărul trenului (cel puțin 3 cifre).</div>'; return; }
-      qCode = v; fold('.az-qr', '.az-qt', true, false); runQuery().then(function(){ fold('.az-qr', '.az-qt', true, true); });
+      qCode = v; qOff = null; fold('.az-qr', '.az-qt', true, false); runQuery().then(function(){ fold('.az-qr', '.az-qt', true, true); });
     };
     box.addEventListener('click', function(e){
       var t = e.target; if (!t || !t.closest) return;
+      var tr = t.closest('[data-tren]');
+      if (tr) { openTrain(tr.getAttribute('data-tren'), tr.getAttribute('data-iso')); return; }
       if (t.closest('.az-vb')) { viewName = ''; viewRole = ''; isOpen = true; show(); return; }
       var el = t.closest('[data-person]'); if (!el || !box.contains(el)) return;
       viewName = el.getAttribute('data-person'); viewRole = el.getAttribute('data-role') || '';
@@ -1262,7 +1280,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     var changed = o !== curOff; curOff = o;
     var now = new Date(), dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + o);
     paint({ dateLabel: labelOf(dt, now) }, true);
-    if (qCode && changed) runQuery();      // căutarea „cine e la tren” urmează ziua aleasă în cărtonaș
+    if (qCode && changed) { qOff = null; runQuery(); }      // căutarea „cine e la tren” urmează ziua aleasă în cărtonaș
     var r;
     try { r = await compute(o, null, viewName, viewRole); } catch(e){ if (my === reqId) { paint({ dateLabel: labelOf(dt, now) }, false); box.querySelector('.az-bd').innerHTML = '<div class="az-msg">Nu am putut încărca fișa. Încearcă din nou.</div>'; } return; }
     if (my !== reqId) return;     // între timp s-a ales altă zi
