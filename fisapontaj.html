@@ -1,6 +1,13 @@
 <!DOCTYPE html>
 <html lang="ro">
 <head>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#050505">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}</script>
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Fișă Pontaj</title>
@@ -382,11 +389,12 @@ async function saveToGithub(){
     const body={message:'EMX Turnusuri '+new Date().toISOString().slice(0,16).replace('T',' '),content:b64Enc(JSON.stringify(all))};
     if(sha)body.sha=sha;
     const r=await fetch(`https://api.github.com/repos/${GH_USER}/${GH_REPO}/contents/${GH_FILE}`,{method:'PUT',headers:ghHeaders(),body:JSON.stringify(body)});
-    if(r.ok)setSyncStatus('ok','Salvat pe GitHub');
+    if(r.ok){localStorage.removeItem('emx_pending_sync');setSyncStatus('ok','Salvat pe GitHub')}
     else if(r.status===409||r.status===422){setSyncStatus('syncing','Reîncerc...');setTimeout(saveToGithub,1500)}
     else setSyncStatus('err','Eroare GitHub ('+r.status+')');
-  }catch(e){setSyncStatus('err','Eroare: '+e.message)}
+  }catch(e){localStorage.setItem('emx_pending_sync','1');setSyncStatus('local','Offline — se trimite când revine netul')}
 }
+window.addEventListener('online',()=>{if(localStorage.getItem('emx_pending_sync')&&ghToken){localStorage.removeItem('emx_pending_sync');saveToGithub()}});
 async function loadFromGithub(){
   if(!ghToken)return false;
   setSyncStatus('syncing','Se încarcă...');
@@ -410,6 +418,7 @@ function loadYear0(){
 }
 function load(){
   loadYear();updateStatusDot();
+  if(ghToken&&localStorage.getItem('emx_pending_sync')&&navigator.onLine){localStorage.removeItem('emx_pending_sync');saveToGithub()}
   if(ghToken){
     loadFromGithub().then(ok=>{if(ok){try{mergeLocs(JSON.parse(localStorage.getItem('pontaj_locs')||'[]'))}catch(e){}loadYear();renderTags();renderTabs();renderTable()}});
   }else setSyncStatus('local','Local');
