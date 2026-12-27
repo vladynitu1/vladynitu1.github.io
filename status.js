@@ -329,7 +329,7 @@
     var now = Date.now();
     return api('/presence?orderBy=%22t%22&startAt=' + (now - STALE_MS)).then(function(list){
       list = list || []; var out = [];
-      Object.keys(list).forEach(function(k){ var v = list[k]; if (v && typeof v.t === 'number' && now - v.t <= ONLINE_MS) out.push({ id:k, n:v.n, p:v.p, t:v.t }); });
+      Object.keys(list).forEach(function(k){ if (k.indexOf('utz_') === 0) return; var v = list[k]; if (v && typeof v.t === 'number' && now - v.t <= ONLINE_MS) out.push({ id:k, n:v.n, p:v.p, t:v.t }); });
       return out;
     });
   }
@@ -347,7 +347,7 @@
       return p.then(function(){ set('st_reg', key); }).catch(function(e){ showErr(explain(e)); });
     },
     online: fbOnlineList,
-    members: function(){ return api('/members').then(function(o){ o = o || {}; return Object.keys(o).map(function(k){ var v = o[k] || {}; return { id:k, n:v.n, f:v.f, l:v.l, d:v.d }; }); }); },
+    members: function(){ return api('/members').then(function(o){ o = o || {}; return Object.keys(o).filter(function(k){ return k.indexOf('utz_') !== 0; }).map(function(k){ var v = o[k] || {}; return { id:k, n:v.n, f:v.f, l:v.l, d:v.d }; }); }); },
     blocked: function(){ return api('/blocked?shallow=true').then(function(o){ return o || {}; }); },
     /* Blochează: numele (orice dispozitiv cu acest nume) + fiecare dispozitiv cunoscut al membrului */
     block: function(m){
@@ -369,11 +369,11 @@
         jput('/reset/' + m.id, { '.sv':'timestamp' })
       ]);
     },
-    total: function(){ return api('/members?shallow=true').then(function(o){ return o ? Object.keys(o).length : 0; }); },
+    total: function(){ return api('/members?shallow=true').then(function(o){ return o ? Object.keys(o).filter(function(k){ return k.indexOf('utz_') !== 0; }).length : 0; }); },
     cleanup: function(){
       if (Math.random() > 0.15) return;
       api('/presence?orderBy=%22t%22&endAt=' + (Date.now() - STALE_MS)).then(function(old){
-        if (!old) return; var patch = {}; Object.keys(old).slice(0,50).forEach(function(k){ patch[k] = null; });
+        if (!old) return; var patch = {}; Object.keys(old).filter(function(k){ return k.indexOf('utz_') !== 0; }).slice(0,50).forEach(function(k){ patch[k] = null; });
         return jput('/presence', patch, 'PATCH');
       }).catch(function(){});
     }
