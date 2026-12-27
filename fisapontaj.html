@@ -694,6 +694,20 @@ function trEditor(arr,segCount,onChange,onList){
     const x=document.createElement('button');x.className='btn btn-r btn-sm';x.textContent='✕';
     x.addEventListener('click',function(){arr.splice(i,1);onChange();onList()});
     row.appendChild(x);wrap.appendChild(row);
+    if(ROLE==='mecanici'){
+      const sub=document.createElement('div');sub.className='tr-schimb';sub.style.cssText='display:flex;gap:6px;align-items:flex-end;margin:-2px 0 8px 8px;flex-wrap:wrap';
+      if(t.sch!==undefined){
+        sub.appendChild(fld('Schimb stația: ora','sch','13:45','64px',true));
+        const dx=document.createElement('button');dx.className='btn btn-r btn-sm';dx.textContent='✕ Schimb';
+        dx.addEventListener('click',function(){delete t.sch;onChange();onList()});
+        sub.appendChild(dx);
+      }else{
+        const bs=document.createElement('button');bs.className='btn btn-s btn-sm';bs.textContent='+ Adaugă Schimb stație';
+        bs.addEventListener('click',function(){t.sch='';onChange();onList()});
+        sub.appendChild(bs);
+      }
+      wrap.appendChild(sub);
+    }
   });
   const add=document.createElement('button');add.className='btn btn-s btn-sm';add.textContent='+ Adaugă tren';
   add.addEventListener('click',function(){const last=arr[arr.length-1];arr.push({nr:'',g:last?(+last.g||0):0,pl:last?last.so||'':'',op:'',so:'',os:''});onChange();onList()});
@@ -766,7 +780,7 @@ function saveNewTN(){
   const segs=newSegs.filter(s=>s.prez&&s.iesire);
   if(!num){pv.style.color='var(--red)';pv.textContent='❌ Cod invalid! Ex: T13, CO, CM';return}
   if(!segs.length){pv.style.color='var(--red)';pv.textContent='❌ Adaugă cel puțin un segment!';return}
-  const trn=newTr.map(t=>({nr:String(t.nr||'').trim(),g:+t.g||0,pl:(t.pl||'').trim(),op:normTm(t.op),so:(t.so||'').trim(),os:normTm(t.os)})).filter(t=>t.nr);
+  const trn=newTr.map(t=>({nr:String(t.nr||'').trim(),g:+t.g||0,pl:(t.pl||'').trim(),op:normTm(t.op),so:(t.so||'').trim(),os:normTm(t.os),...(normTm(t.sch)?{sch:normTm(t.sch)}:{})})).filter(t=>t.nr);
   TN[num]={segmente:segs,trene:trn,note:buildNote(trn)};
   save();renderEditorList();renderTags();
   document.getElementById('nCode').value='';
@@ -1254,7 +1268,7 @@ function impMerge(code,nw){
   const nz=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
   const used=new Set(),trn=nw.trene.map(t=>{
     const i=old.trene.findIndex((o,j)=>!used.has(j)&&String(o.nr).trim()===t.nr&&(+o.g||0)===t.g);
-    if(i<0)return t;used.add(i);const o=old.trene[i],r={...t};
+    if(i<0)return t;used.add(i);const o=old.trene[i],r={...t};if(!r.sch&&o.sch)r.sch=o.sch;
     ['pl','so'].forEach(f=>{if(!r[f]&&o[f]){r[f]=o[f];diffs.push(t.nr+': '+f+' completat din existent')}else if(r[f]&&o[f]&&nz(r[f])===nz(o[f]))r[f]=o[f];else if(r[f]&&o[f])diffs.push(t.nr+': '+f+' diferă (existent „'+o[f]+'”, schemă „'+r[f]+'”)')});
     ['op','os'].forEach(f=>{const ov=normTm(o[f]);if(!r[f]&&ov){r[f]=ov;diffs.push(t.nr+': '+(f==='op'?'plecarea':'sosirea')+' '+ov+' completată din existent (nu apare pe schemă)')}else if(r[f]&&ov&&r[f]!==ov)diffs.push(t.nr+': '+(f==='op'?'plecare':'sosire')+' diferă (existent '+ov+', schemă '+r[f]+')')});
     return r});
@@ -1269,7 +1283,7 @@ function impNormalize(raw){
     if(!code){err.push('Cod invalid: '+k);return}
     const segs=((t&&t.segmente)||[]).map(x=>({prez:normTm(x.prez),iesire:normTm(x.iesire)})).filter(x=>p2m(x.prez)>=0&&p2m(x.iesire)>=0);
     if(!segs.length){err.push(lbl(code)+': nu are segmente valide (prez/iesire HH:MM)');return}
-    const trn=((t&&t.trene)||[]).map(x=>({nr:String(x.nr||'').trim(),g:Math.min(Math.max(+x.g||0,0),segs.length-1),pl:String(x.pl||'').trim(),op:normTm(x.op),so:String(x.so||'').trim(),os:normTm(x.os)})).filter(x=>x.nr);
+    const trn=((t&&t.trene)||[]).map(x=>({nr:String(x.nr||'').trim(),g:Math.min(Math.max(+x.g||0,0),segs.length-1),pl:String(x.pl||'').trim(),op:normTm(x.op),so:String(x.so||'').trim(),os:normTm(x.os),...(normTm(x.sch)?{sch:normTm(x.sch)}:{})})).filter(x=>x.nr);
     out[code]={segmente:segs,trene:trn,note:buildNote(trn)};
   });
   return{out,err};
