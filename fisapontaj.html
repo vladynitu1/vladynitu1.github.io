@@ -273,6 +273,7 @@ function renderRoleBar(){
   document.querySelectorAll('.roleBar').forEach(w=>{
     w.innerHTML='';
     const l=document.createElement('span');l.style.cssText='font-size:.62rem;color:var(--txtd);text-transform:uppercase;letter-spacing:1.5px;align-self:center';l.textContent='Pontaj + turnusuri pentru:';w.appendChild(l);
+    if(!IS_ADMIN){const v=document.createElement('span');v.style.cssText='font-size:.8rem;font-weight:700;color:var(--grn);align-self:center';v.textContent=RL();w.appendChild(v);return}
     Object.keys(ROLES).forEach(r=>{
       const b=document.createElement('button');b.className='btn btn-sm '+(r===ROLE?'btn-g':'btn-s');b.textContent=ROLES[r];
       b.onclick=()=>setRole(r);w.appendChild(b);
@@ -289,7 +290,6 @@ function renderRoleBar(){
   });
 }
 function switchScope(r,l){
-  if(!IS_ADMIN)l=DEF_LOC;
   if(r===ROLE&&normL(l)===normL(LOC))return;
   TNS[SK()]=TN;DBS[SK()]=db;ROLE=r;LOC=l;
   const k=SK();TN=TNS[k]=TNS[k]||{};db=DBS[k]=DBS[k]||{};SHARED=SHAREDS[k]||{};
@@ -529,7 +529,7 @@ function applyFromInput(val,m,d){
 
 // ── RENDER ──
 function init(){
-  load();loadShared();setTimeout(schedulePublish,5000);
+  load();loadShared();setTimeout(schedulePublish,5000);autoDetectScope();
   document.getElementById('yrBadge').textContent='📅 '+curYear;
   renderTags();renderTabs();renderTable();buildAddTnBox();updateStickyOffset();
 }
@@ -1140,6 +1140,32 @@ function preiaOre(){
   preiaNume(v);
 }
 // numele cu care s-a logat persoana pe site (același ca la cardul „Azi / Mâine / Poimâine” din index)
+// Fără token: rolul + punctul de lucru se aleg automat după numele de la intrare, căutat în fișe
+// (aceeași potrivire ca în index: „Nitu Ionut Vladut” găsește „NITU IONUT” din fișă).
+async function autoDetectScope(){
+  if(IS_ADMIN)return;
+  const name=memberNameP();if(!name)return;
+  try{const c=JSON.parse(localStorage.getItem('pontaj_auto')||'null');
+    if(c&&c.name===name&&ROLES[c.role])switchScope(c.role,c.loc||DEF_LOC);}catch(e){}
+  try{
+    const [a,b]=await Promise.all([ghRaw('data/mecanici/index.json'),ghRaw('data/conductori/index.json')]);
+    const docs=[];(Array.isArray(a)?a:[]).forEach(d=>docs.push(Object.assign({},d,{_cat:'mecanici'})));
+    (Array.isArray(b)?b:[]).forEach(d=>docs.push(Object.assign({},d,{_cat:'conductori'})));
+    if(!docs.length||!window.EMXLuni)return;
+    let key=EMXLuni.currentKey(),sel=EMXLuni.filter(docs,key);
+    if(!sel.length){const ms=EMXLuni.months(docs);if(ms.length){key=ms[ms.length-1].key;sel=EMXLuni.filter(docs,key)}}
+    const datas=await Promise.all(sel.map(d=>ghRaw('data/'+d._cat+'/'+d.id+'.json').then(x=>({d,x})).catch(()=>({d,x:null}))));
+    const all=[];datas.forEach(({d,x})=>{if(x&&x.rows)splitBlocksStructured(x.rows).forEach(bl=>all.push({b:bl,doc:d}))});
+    const found=findPersonP(all,name);if(!found.length)return;
+    found.sort((x,y)=>Math.abs(normS(x.b.name).length-normS(name).length)-Math.abs(normS(y.b.name).length-normS(name).length));
+    const f=found[0],r=String(f.b.role||'');
+    const role=/sef/i.test(normS(r))?'sefi':/bilete/i.test(normS(r))?'vanzatori':/mecanic/i.test(normS(r))?'mecanici':(f.doc._cat==='mecanici'?'mecanici':null);
+    if(!role)return;
+    const loc=locOfFile(f.doc.filename||'');
+    try{localStorage.setItem('pontaj_auto',JSON.stringify({name,role,loc}))}catch(e){}
+    switchScope(role,loc);renderRoleBar();
+  }catch(e){}
+}
 function memberNameP(){try{const m=JSON.parse(localStorage.getItem('emx_member')||sessionStorage.getItem('emx_member')||'null');return m&&m.n?String(m.n):''}catch(e){return ''}}
 let PREIA_DOCS=[];
 const docsLoc=key=>EMXLuni.filter(PREIA_DOCS,key); // caută în toate fișele lunii (ex. „Decembrie” e comună București + Brașov)
