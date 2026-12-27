@@ -694,7 +694,7 @@ function trEditor(arr,segCount,onChange,onList){
     const x=document.createElement('button');x.className='btn btn-r btn-sm';x.textContent='✕';
     x.addEventListener('click',function(){arr.splice(i,1);onChange();onList()});
     row.appendChild(x);wrap.appendChild(row);
-    if(ROLE==='mecanici'){
+    if(ROLE==='mecanici'&&IS_ADMIN){
       const sub=document.createElement('div');sub.className='tr-schimb';sub.style.cssText='display:flex;gap:6px;align-items:flex-end;margin:-2px 0 8px 8px;flex-wrap:wrap';
       if(t.sch!==undefined){
         sub.appendChild(fld('Schimb stația: ora','sch','13:45','64px',true));
