@@ -688,7 +688,10 @@ function turnusDefs(set){
       for(let i=0;i<segOf.length;i++) segOf[i] = 0;
       first = [0]; last = [fl.length-1];
     }
-    defs.push({ k, fl, segOf, sg, first, last, zl: turnusZile(segs), navS: t.navS, navE: t.navE });
+    const trn = (t.trene || []).slice().sort((a,b)=>(+a.g||0)-(+b.g||0));
+    const sch = fl.map((c,fi)=>{ const x = trn[fi]; return (x && String(x.nr||'').trim().toLowerCase()===c && x.sch) ? x.sch : ''; });
+    const sch2 = fl.map((c,fi)=>{ const x = trn[fi]; return (x && String(x.nr||'').trim().toLowerCase()===c && x.sch2) ? x.sch2 : ''; });
+    defs.push({ k, fl, segOf, sg, first, last, zl: turnusZile(segs), navS: t.navS, navE: t.navE, sch, sch2 });
   });
   return defs.sort((a,b) => b.fl.length - a.fl.length);
 }
@@ -791,6 +794,8 @@ function buildAnnotation(block, set){
       const si = t.segOf[x.f], sg = t.sg[si], a = { k: t.k, ord: r.d * 1000 + x.f };
       if(sg && t.first[si] === x.f && sg.prez) a.prez = sg.prez;
       if(sg && t.last[si] === x.f && sg.iesire) a.rem = sg.iesire;
+      if(t.sch && t.sch[x.f]) a.sch = t.sch[x.f];
+      if(t.sch2 && t.sch2[x.f]) a.sch2 = t.sch2[x.f];
       const hasNav = v => v && (String(v.n || '').trim() || String(v.o || '').trim() || String(v.s || '').trim());
       if(si === 0 && t.first[si] === x.f && hasNav(t.navS)) a.navS = t.navS;
       if(si === t.sg.length - 1 && t.last[si] === x.f && hasNav(t.navE)) a.navE = t.navE;
@@ -990,7 +995,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     res.trains = entries.map(function(e){
       var label = dayRangeLabelA(m.block, res.day, e.code, e.oi, m.ann);
       var a = m.ann && m.ann.ann && m.ann.ann[res.day] && m.ann.ann[res.day][e.oi];
-      return { code:e.code, span: label.indexOf('/') !== -1 ? label : '', prez: a && a.prez || '', rem: a && a.rem || '', navS: a && a.navS || null, navE: a && a.navE || null, crew: crewFor(M.all, m, res.day, e.code), tm: trTimes(e.code) };
+      return { code:e.code, span: label.indexOf('/') !== -1 ? label : '', prez: a && a.prez || '', sch: (rk === 'mecanici' && a && a.sch) || '', sch2: (rk === 'mecanici' && a && a.sch2) || '', rem: a && a.rem || '', navS: a && a.navS || null, navE: a && a.navE || null, crew: crewFor(M.all, m, res.day, e.code), tm: trTimes(e.code) };
     });
     for (var ti = 0; ti < res.trains.length; ti++) {
       var tr = res.trains[ti];
@@ -1074,10 +1079,10 @@ function dayRangeLabelA(block, day, code, oi, A){
     var nvTop = null, nvBot = null;
     r.trains.forEach(function(t){ if (t.navS && !nvTop) nvTop = t.navS; if (t.navE) nvBot = t.navE; });
     return navBox(nvTop, 'dus', isoD(r.dt)) + r.trains.map(function(t){
-      var hr = (t.prez ? '<span class="az-chip">Prezentare <b>' + esc(t.prez) + '</b></span>' : '') + (t.rem ? '<span class="az-chip">Remizare <b>' + esc(t.rem) + '</b></span>' : '');
+      var hr = (t.prez ? '<span class="az-chip">Prezentare <b>' + esc(t.prez) + '</b></span>' : '') + (t.sch ? '<span class="az-chip">Schimb stația: <b>' + esc(t.sch) + '</b></span>' : '') + (t.rem ? '<span class="az-chip">Remizare <b>' + esc(t.rem) + '</b></span>' : '');
       var crew = t.crew.length ? '<div class="az-cl">Cine e la tren</div><div class="az-pp">' + t.crew.map(function(c){ return '<div class="az-p" data-person="' + esc(c.name) + '" data-role="' + esc(c.role) + '" data-iso="' + isoD(r.dt) + '"><div><b>' + esc(c.name) + '</b>' + (c.tm ? '<em>' + esc(c.tm) + '</em>' : '') + '</div><span>' + esc(c.role) + '</span></div>'; }).join('') + '</div>' : '<span>Niciun coleg găsit pe acest tren.</span>';
       return '<div class="az-tr"><div class="az-code">Tren ' + trLink(t.code, isoD(r.dt)) + (t.span ? ' <small>(ziua ' + esc(t.span) + ')</small>' : '') + '</div>' +
-        (hr ? '<div class="az-hr">' + hr + '</div>' : '') + tmHtml(t) + '<div class="az-crew">' + crew + '</div></div>';
+        (hr ? '<div class="az-hr"' + (t.sch ? ' style="flex-direction:column;align-items:flex-start"' : '') + '>' + hr + '</div>' : '') + tmHtml(t) + (t.sch2 ? '<div class="az-hr" style="flex-direction:column;align-items:flex-start"><span class="az-chip">Schimb stația: <b>' + esc(t.sch2) + '</b></span></div>' : '') + '<div class="az-crew">' + crew + '</div></div>';
     }).join('') + navBox(nvBot, 'intors', isoD(r.dt));
   }
   var curOff = 0, qCode = '', qOff = null, built = false;
