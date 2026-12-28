@@ -90,5 +90,97 @@
    "216512"
   ],
   "_note": "Din PDF 28.12.2026: TS16 și TS17 intră la revizie la Alstom prin AT; TS25 revizie Alstom. Remizări: TS14/TS19/TS21/TS22 Brașov Triaj, TS18 Timișoara, TS24 București Băneasa, TS26/TS23 Cluj Napoca Est. Modificare în scurt (WhatsApp): revizie TS16 dimineață, TS17 după-amiază (16562/16566 intră la revizie cu TS16, pleacă cu TS17; 16563 cu TS17)."
+ },
+ "2026-12-29": {
+  "TS14": [
+   "216585",
+   "16560",
+   "16563",
+   "16566",
+   "216566",
+   "216535",
+   "16535",
+   "216512"
+  ],
+  "TS15": [
+   "16532",
+   "216532"
+  ],
+  "TS16": [
+   "216575",
+   "16575",
+   "16570",
+   "16567",
+   "16572",
+   "16577",
+   "216586"
+  ],
+  "TS17": [
+   "216531",
+   "16531",
+   "16544",
+   "216592"
+  ],
+  "TS18": [
+   "16521",
+   "16534",
+   "216534"
+  ],
+  "TS19": [
+   "216589",
+   "16541",
+   "16524"
+  ],
+  "TS20": [
+   "216561",
+   "16561",
+   "16564",
+   "16571",
+   "16574",
+   "16581",
+   "216588"
+  ],
+  "TS21": [
+   "216591",
+   "16580",
+   "16569",
+   "216584",
+   "216593",
+   "16578",
+   "16537"
+  ],
+  "TS22": [
+   "216587",
+   "16562",
+   "16533",
+   "16536",
+   "216536"
+  ],
+  "TS23": [
+   "216511",
+   "16530",
+   "216530",
+   "216579",
+   "16579",
+   "16582",
+   "216582"
+  ],
+  "TS24": [
+   "216565",
+   "16565",
+   "16568",
+   "16573",
+   "16576",
+   "16583",
+   "216590"
+  ],
+  "TS25": [],
+  "TS26": [
+   "216513",
+   "16522",
+   "16523",
+   "216514"
+  ],
+  "_note": "Din PDF 29.12.2026: TS15 și TS23 intră la revizie la Alstom prin AT; TS25 revizie Alstom. Remizări: TS14/TS26 Cluj Napoca Est, TS16/TS17/TS20/TS24 Brașov Triaj, TS18/TS22 București Băneasa, TS19 Timișoara. Modificare în scurt (WhatsApp, 28.12 10:01): TS15 > 216532 la revizie Alstom; TS16 de la 16577 > 216586 la Brașov Triaj; TS19 > 216589 pentru 16541; TS23 de la 16579 > 16582 apoi la revizie Alstom 216582."
  }
 }
