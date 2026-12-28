@@ -569,7 +569,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     var rows = day[rama].map(function(c){
       var tm = (typeof trTimes === 'function') ? trTimes(c) : null;
       var t = tm ? ((tm.pl || '') + (tm.op ? ' ' + tm.op : '') + ' → ' + (tm.so || '') + (tm.os ? ' ' + tm.os : '')).trim() : '';
-      return '<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:10px;background:var(--surf2,#160c0c);border:1px solid var(--bord,#3d1414)"><b>Tren ' + esc(c) + '</b>' + (t ? '<span style="color:var(--txtm,#c08a8a);font-size:13px;text-align:right">' + esc(t) + '</span>' : '') + '</div>';
+      return '<div data-tren="' + esc(c) + '" data-iso="' + esc(iso) + '" title="Cine e la trenul ' + esc(c) + '" style="display:flex;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:10px;background:var(--surf2,#160c0c);border:1px solid var(--bord,#3d1414);cursor:pointer"><b style="text-decoration:underline dotted;text-underline-offset:3px">Tren ' + esc(c) + '</b>' + (t ? '<span style="color:var(--txtm,#c08a8a);font-size:13px;text-align:right">' + esc(t) + '</span>' : '') + '</div>';
     }).join('');
     var note = day._note ? '<div style="margin-top:10px;font-size:13px;color:var(--txtm,#c08a8a)">⚠ ' + esc(day._note) + '</div>' : '';
     var ov = document.createElement('div'); ov.id = 'emx-rama';
@@ -580,7 +580,14 @@ function dayRangeLabelA(block, day, code, oi, A){
       '<div style="font-size:13px;color:var(--txtm,#c08a8a);margin-bottom:10px">Programul ramei · ' + esc(label) + '</div>' +
       '<div style="display:flex;flex-direction:column;gap:6px">' + rows + '</div>' + note + '</div>';
     document.body.appendChild(ov);
-    ov.addEventListener('click', function(e){ if (e.target === ov || e.target.closest('.emx-rama-x')) ov.remove(); });
+    ov.addEventListener('click', function(e){
+      var tr = e.target.closest && e.target.closest('[data-tren]');
+      if (tr) { var code = tr.getAttribute('data-tren'), iso2 = tr.getAttribute('data-iso'); ov.remove();
+        if (typeof window.EMXOpenTrain === 'function') window.EMXOpenTrain(code, iso2);
+        else { try { sessionStorage.setItem('emx_open_train', JSON.stringify({ code:code, iso:iso2 })); } catch(x){} location.href = 'index.html'; }
+        return; }
+      if (e.target === ov || e.target.closest('.emx-rama-x')) ov.remove();
+    });
   }
 
   function css(){

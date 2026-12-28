@@ -959,7 +959,8 @@ function dayRangeLabelA(block, day, code, oi, A){
       var codes = o.block.dayCodes[day] || [];
       for (var i = 0; i < codes.length; i++) {
         var c = normTok(codes[i]);
-        if (c === code || c.split('/').indexOf(code) >= 0) {
+        var alt2 = /^2\d{5}$/.test(code) ? code.slice(1) : (/^\d{5}$/.test(String(code)) ? '2' + code : '');
+        if (c === code || c.split('/').indexOf(code) >= 0 || (alt2 && (c === alt2 || c.split('/').indexOf(alt2) >= 0))) {
           var a = A.ann[day][i]; if (!a) continue;
           var p = []; if (a.prez) p.push('Prezentare ' + a.prez); if (a.rem) p.push('Remizare ' + a.rem);
           if (p.length) return p.join(' · ');
@@ -1039,7 +1040,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     var rows = day[rama].map(function(c){
       var tm = (typeof trTimes === 'function') ? trTimes(c) : null;
       var t = tm ? ((tm.pl || '') + (tm.op ? ' ' + tm.op : '') + ' → ' + (tm.so || '') + (tm.os ? ' ' + tm.os : '')).trim() : '';
-      return '<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:10px;background:var(--surf2,#160c0c);border:1px solid var(--bord,#3d1414)"><b>Tren ' + esc(c) + '</b>' + (t ? '<span style="color:var(--txtm,#c08a8a);font-size:13px;text-align:right">' + esc(t) + '</span>' : '') + '</div>';
+      return '<div data-tren="' + esc(c) + '" data-iso="' + esc(iso) + '" title="Cine e la trenul ' + esc(c) + '" style="display:flex;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:10px;background:var(--surf2,#160c0c);border:1px solid var(--bord,#3d1414);cursor:pointer"><b style="text-decoration:underline dotted;text-underline-offset:3px">Tren ' + esc(c) + '</b>' + (t ? '<span style="color:var(--txtm,#c08a8a);font-size:13px;text-align:right">' + esc(t) + '</span>' : '') + '</div>';
     }).join('');
     var note = day._note ? '<div style="margin-top:10px;font-size:13px;color:var(--txtm,#c08a8a)">⚠ ' + esc(day._note) + '</div>' : '';
     var ov = document.createElement('div'); ov.id = 'emx-rama';
@@ -1050,7 +1051,11 @@ function dayRangeLabelA(block, day, code, oi, A){
       '<div style="font-size:13px;color:var(--txtm,#c08a8a);margin-bottom:10px">Programul ramei · ' + esc(label) + '</div>' +
       '<div style="display:flex;flex-direction:column;gap:6px">' + rows + '</div>' + note + '</div>';
     document.body.appendChild(ov);
-    ov.addEventListener('click', function(e){ if (e.target === ov || e.target.closest('.emx-rama-x')) ov.remove(); });
+    ov.addEventListener('click', function(e){
+      var tr = e.target.closest && e.target.closest('[data-tren]');
+      if (tr) { ov.remove(); openTrain(tr.getAttribute('data-tren'), tr.getAttribute('data-iso')); return; }
+      if (e.target === ov || e.target.closest('.emx-rama-x')) ov.remove();
+    });
   }
 
   function css(){
@@ -1140,7 +1145,7 @@ function dayRangeLabelA(block, day, code, oi, A){
   }
   /* apăsare pe un număr de tren: rezultatul apare în „Cine e la trenul?” */
   function openTrain(code, iso){
-    if (!built) return;
+    if (!built) { try { sessionStorage.setItem('emx_open_train', JSON.stringify({ code:String(code), iso:iso || '' })); } catch(e){} if (!/index\.html$/.test(location.pathname) && !/\/$/.test(location.pathname)) location.href = 'index.html'; return; }
     var off = iso ? offsetOfDate(iso) : null;
     qCode = String(code).replace(/\D/g, ''); qOff = off === null ? curOff : off;
     box.querySelector('.az-qi').value = qCode;
@@ -1156,7 +1161,8 @@ function dayRangeLabelA(block, day, code, oi, A){
     var M = await loadMonth(dt.getFullYear() * 12 + dt.getMonth());
     var d = dt.getDate(), seen = {}, out = [], mine = findPerson(M.all, memberName()).hits.map(function(t){ return t.block.name; });
     M.all.forEach(function(o){
-      var has = (o.block.dayCodes[d] || []).some(function(c){ c = normTok(c); return c === code || c.split('/').indexOf(code) >= 0; });
+      var alt = /^2\d{5}$/.test(code) ? code.slice(1) : (/^\d{5}$/.test(code) ? '2' + code : '');
+      var has = (o.block.dayCodes[d] || []).some(function(c){ c = normTok(c); var parts = c.split('/'); return c === code || parts.indexOf(code) >= 0 || (alt && (c === alt || parts.indexOf(alt) >= 0)); });
       if (!has) return;
       var k = o.block.name + '|' + o.block.role; if (seen[k]) return; seen[k] = 1;
       out.push({ name:o.block.name, role:o.block.role, me:mine.indexOf(o.block.name) >= 0, o:o });
@@ -1300,7 +1306,9 @@ function dayRangeLabelA(block, day, code, oi, A){
       try { box.scrollIntoView({ block:'nearest', behavior:'smooth' }); } catch(x){}
     });
     built = true;
+    try { var pend = sessionStorage.getItem('emx_open_train'); if (pend) { sessionStorage.removeItem('emx_open_train'); var pj = JSON.parse(pend); if (pj && pj.code) setTimeout(function(){ openTrain(pj.code, pj.iso); }, 50); } } catch(e){}
   }
+  window.EMXOpenTrain = openTrain;
   function syncToggle(){
     var tg = box.querySelector('.az-tg'), bd = box.querySelector('.az-bd');
     tg.textContent = (isOpen ? 'Ascunde programul ▲' : 'Afișează programul ▼'); tg.setAttribute('aria-expanded', isOpen);
