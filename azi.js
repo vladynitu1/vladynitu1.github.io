@@ -536,6 +536,53 @@ function dayRangeLabelA(block, day, code, oi, A){
 
   /* ---- afișare ---- */
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); }
+  /* ---- rame (programul zilnic la rame, din grupul WhatsApp; data/rame.json) ---- */
+  var RAME = null, _rameP = null;
+  function loadRame(){
+    if (!_rameP) _rameP = fetch('data/rame.json?t=' + Math.floor(Date.now() / 60000), { cache:'no-cache' })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){ RAME = j || {}; return RAME; })
+      .catch(function(){ RAME = {}; return RAME; });
+    return _rameP;
+  }
+  function isoD2(d){ return d ? d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) : ''; }
+  function rameDay(iso){ var d = RAME && RAME[iso]; return (d && typeof d === 'object') ? d : null; }
+  function ramaOf(code, iso){
+    var day = rameDay(iso); if (!day) return '';
+    var c = String(code || '').replace(/\D/g, '');
+    var alt = /^2\d{5}$/.test(c) ? c.slice(1) : '';
+    for (var k in day){ if (k.charAt(0) === '_') continue; var arr = day[k] || [];
+      if (arr.indexOf(c) >= 0 || (alt && arr.indexOf(alt) >= 0)) return k; }
+    return '';
+  }
+  function ramaLink(code, iso){
+    if (!iso || !RAME) return '';
+    return String(code).split('/').map(function(x){
+      var r = ramaOf(x.trim(), iso);
+      return r ? ' <span data-rama="' + esc(r) + '" data-iso="' + esc(iso) + '" title="Programul ramei ' + esc(r) + '" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:var(--acc,#ff1f3d);font-weight:700">(' + esc(r) + ')</span>' : '';
+    }).join('');
+  }
+  function openRama(rama, iso){
+    var day = rameDay(iso); if (!day || !day[rama]) return;
+    var old = document.getElementById('emx-rama'); if (old) old.remove();
+    var p = iso.split('-'), label = (+p[2]) + '.' + p[1] + '.' + p[0];
+    var rows = day[rama].map(function(c){
+      var tm = (typeof trTimes === 'function') ? trTimes(c) : null;
+      var t = tm ? ((tm.pl || '') + (tm.op ? ' ' + tm.op : '') + ' → ' + (tm.so || '') + (tm.os ? ' ' + tm.os : '')).trim() : '';
+      return '<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:10px;background:var(--surf2,#160c0c);border:1px solid var(--bord,#3d1414)"><b>Tren ' + esc(c) + '</b>' + (t ? '<span style="color:var(--txtm,#c08a8a);font-size:13px;text-align:right">' + esc(t) + '</span>' : '') + '</div>';
+    }).join('');
+    var note = day._note ? '<div style="margin-top:10px;font-size:13px;color:var(--txtm,#c08a8a)">⚠ ' + esc(day._note) + '</div>' : '';
+    var ov = document.createElement('div'); ov.id = 'emx-rama';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:999999;display:flex;align-items:flex-start;justify-content:center;padding:max(14px,env(safe-area-inset-top)) 12px 14px;background:rgba(0,0,0,.65);overflow:auto';
+    ov.innerHTML = '<div style="width:100%;max-width:520px;box-sizing:border-box;margin:auto 0;padding:14px;border-radius:14px;background:var(--surf,#0d0808);border:1px solid var(--acc,#ff1f3d);color:var(--txt,#f0d8d8)">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px"><div style="font-size:18px;font-weight:800">Rama ' + esc(rama) + '</div>' +
+      '<button type="button" class="emx-rama-x" aria-label="Închide" style="width:36px;height:36px;border-radius:9px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txt,#f0d8d8);font-size:18px;cursor:pointer">✕</button></div>' +
+      '<div style="font-size:13px;color:var(--txtm,#c08a8a);margin-bottom:10px">Programul ramei · ' + esc(label) + '</div>' +
+      '<div style="display:flex;flex-direction:column;gap:6px">' + rows + '</div>' + note + '</div>';
+    document.body.appendChild(ov);
+    ov.addEventListener('click', function(e){ if (e.target === ov || e.target.closest('.emx-rama-x')) ov.remove(); });
+  }
+
   function css(){
     if (document.getElementById('azi-css')) return;
     var s = document.createElement('style'); s.id = 'azi-css';
@@ -580,9 +627,9 @@ function dayRangeLabelA(block, day, code, oi, A){
     var b = [m.so && '<b>' + esc(m.so) + '</b>', m.os && esc(m.os)].filter(Boolean).join(' ');
     return '<div class="az-tm">🚆 <i>Plecat</i> ' + (a || '–') + ' → <i>Sosit</i> ' + (b || '–') + '</div>';
   }
-  function navBox(v, kind){
+  function navBox(v, kind, iso){
     if (!v) return '';
-    var dus = kind === 'dus', parts = [v.n && ('Tren <b>' + esc(v.n) + '</b>'), v.o && ('plecare <b>' + esc(v.o) + '</b>'), v.s && ('sosire <b>' + esc(v.s) + '</b>')].filter(Boolean).join(' · ');
+    var dus = kind === 'dus', parts = [v.n && ('Tren <b>' + esc(v.n) + ramaLink(v.n, iso) + '</b>'), v.o && ('plecare <b>' + esc(v.o) + '</b>'), v.s && ('sosire <b>' + esc(v.s) + '</b>')].filter(Boolean).join(' · ');
     return '<div class="az-nav ' + kind + '"><div class="az-nl">🚆 Navetă ' + (dus ? 'dus · Ploiești → București' : 'întors · București → Ploiești') + '</div><div class="az-nv">' + parts + '</div></div>';
   }
   function body(r){
@@ -595,12 +642,12 @@ function dayRangeLabelA(block, day, code, oi, A){
     if (r.state === 'free_') return '<div class="az-msg">Nu ai tren în această zi (liber / CO / altă însemnare).</div>';
     var nvTop = null, nvBot = null;
     r.trains.forEach(function(t){ if (t.navS && !nvTop) nvTop = t.navS; if (t.navE) nvBot = t.navE; });
-    return navBox(nvTop, 'dus') + r.trains.map(function(t){
+    return navBox(nvTop, 'dus', isoD2(r.dt)) + r.trains.map(function(t){
       var hr = (t.prez ? '<span class="az-chip">Prezentare <b>' + esc(t.prez) + '</b></span>' : '') + (t.sch ? '<span class="az-chip">Schimb stația: <b>' + esc(t.sch) + '</b></span>' : '') + (t.rem ? '<span class="az-chip">Remizare <b>' + esc(t.rem) + '</b></span>' : '');
       var crew = t.crew.length ? 'Cu: ' + t.crew.map(function(c){ return '<a class="az-pn" data-person="' + esc(c.name) + '" data-role="' + esc(c.role) + '">' + esc(c.name) + '</a> <span>(' + esc(c.role) + ')</span>'; }).join(', ') : '<span>Niciun coleg găsit pe acest tren.</span>';
-      return '<div class="az-tr"><div class="az-code">Tren ' + esc(t.code) + (t.span ? ' <small>(ziua ' + esc(t.span) + ')</small>' : '') + '</div>' +
+      return '<div class="az-tr"><div class="az-code">Tren ' + esc(t.code) + ramaLink(t.code, isoD2(r.dt)) + (t.span ? ' <small>(ziua ' + esc(t.span) + ')</small>' : '') + '</div>' +
         (hr ? '<div class="az-hr"' + (t.sch ? ' style="flex-direction:column;align-items:flex-start"' : '') + '>' + hr + '</div>' : '') + tmHtml(t) + (t.sch2 ? '<div class="az-hr" style="flex-direction:column;align-items:flex-start"><span class="az-chip">Schimb stația: <b>' + esc(t.sch2) + '</b></span></div>' : '') + '<div class="az-crew">' + crew + '</div></div>';
-    }).join('') + navBox(nvBot, 'intors');
+    }).join('') + navBox(nvBot, 'intors', isoD2(r.dt));
   }
   function paint(r, loading){
     var labels = ['Azi', 'Mâine', 'Poimâine'];
@@ -628,7 +675,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     var now = new Date(), dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + o);
     paint({ dateLabel: labelOf(dt, now) }, true);
     var r;
-    try { r = await compute(o); } catch(e){ if (my === reqId) box.innerHTML = '<div class="az-msg">Nu am putut încărca fișa. Încearcă din nou.</div>'; return; }
+    try { await loadRame(); r = await compute(o); } catch(e){ if (my === reqId) box.innerHTML = '<div class="az-msg">Nu am putut încărca fișa. Încearcă din nou.</div>'; return; }
     if (my !== reqId) return;     // între timp s-a ales altă zi
     paint(r, false);
   }
@@ -647,7 +694,7 @@ function dayRangeLabelA(block, day, code, oi, A){
       var my = ++st.id, o = (st.cur === -1 && st.pick) ? offsetOfDate(st.pick) : st.cur; if (o === null) { o = 0; st.cur = 0; st.pick = ''; }
       var now = new Date(), dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + o);
       draw({ dateLabel: labelOf(dt, now) }, true);
-      var r; try { r = await compute(o, null, name, role); } catch(e){ r = { state:'notfound', other:true, monthLabel:'', dateLabel: labelOf(dt, now) }; }
+      var r; try { await loadRame(); r = await compute(o, null, name, role); } catch(e){ r = { state:'notfound', other:true, monthLabel:'', dateLabel: labelOf(dt, now) }; }
       if (my === st.id && pm) draw(r, false);
     }
     function draw(r, loading){
@@ -666,6 +713,8 @@ function dayRangeLabelA(block, day, code, oi, A){
   }
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && pm) { pm.remove(); pm = null; } });
   document.addEventListener('click', function(e){
+    var rm = e.target.closest && e.target.closest('[data-rama]');
+    if (rm) { e.preventDefault(); e.stopPropagation(); openRama(rm.getAttribute('data-rama'), rm.getAttribute('data-iso')); return; }
     var el = e.target.closest && e.target.closest('[data-person]'); if (!el) return;
     if (window.EMXAziInline && el.closest('#azi')) return;      // pe prima pagină programul se arată în cardul „Azi”, nu în fereastră
     e.preventDefault(); e.stopPropagation();

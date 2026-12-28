@@ -1006,6 +1006,53 @@ function dayRangeLabelA(block, day, code, oi, A){
 
   /* ---- afișare ---- */
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); }
+  /* ---- rame (programul zilnic la rame, din grupul WhatsApp; data/rame.json) ---- */
+  var RAME = null, _rameP = null;
+  function loadRame(){
+    if (!_rameP) _rameP = fetch('data/rame.json?t=' + Math.floor(Date.now() / 60000), { cache:'no-cache' })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){ RAME = j || {}; return RAME; })
+      .catch(function(){ RAME = {}; return RAME; });
+    return _rameP;
+  }
+  function isoD2(d){ return d ? d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) : ''; }
+  function rameDay(iso){ var d = RAME && RAME[iso]; return (d && typeof d === 'object') ? d : null; }
+  function ramaOf(code, iso){
+    var day = rameDay(iso); if (!day) return '';
+    var c = String(code || '').replace(/\D/g, '');
+    var alt = /^2\d{5}$/.test(c) ? c.slice(1) : '';
+    for (var k in day){ if (k.charAt(0) === '_') continue; var arr = day[k] || [];
+      if (arr.indexOf(c) >= 0 || (alt && arr.indexOf(alt) >= 0)) return k; }
+    return '';
+  }
+  function ramaLink(code, iso){
+    if (!iso || !RAME) return '';
+    return String(code).split('/').map(function(x){
+      var r = ramaOf(x.trim(), iso);
+      return r ? ' <span data-rama="' + esc(r) + '" data-iso="' + esc(iso) + '" title="Programul ramei ' + esc(r) + '" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:var(--acc,#ff1f3d);font-weight:700">(' + esc(r) + ')</span>' : '';
+    }).join('');
+  }
+  function openRama(rama, iso){
+    var day = rameDay(iso); if (!day || !day[rama]) return;
+    var old = document.getElementById('emx-rama'); if (old) old.remove();
+    var p = iso.split('-'), label = (+p[2]) + '.' + p[1] + '.' + p[0];
+    var rows = day[rama].map(function(c){
+      var tm = (typeof trTimes === 'function') ? trTimes(c) : null;
+      var t = tm ? ((tm.pl || '') + (tm.op ? ' ' + tm.op : '') + ' → ' + (tm.so || '') + (tm.os ? ' ' + tm.os : '')).trim() : '';
+      return '<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:10px;background:var(--surf2,#160c0c);border:1px solid var(--bord,#3d1414)"><b>Tren ' + esc(c) + '</b>' + (t ? '<span style="color:var(--txtm,#c08a8a);font-size:13px;text-align:right">' + esc(t) + '</span>' : '') + '</div>';
+    }).join('');
+    var note = day._note ? '<div style="margin-top:10px;font-size:13px;color:var(--txtm,#c08a8a)">⚠ ' + esc(day._note) + '</div>' : '';
+    var ov = document.createElement('div'); ov.id = 'emx-rama';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:999999;display:flex;align-items:flex-start;justify-content:center;padding:max(14px,env(safe-area-inset-top)) 12px 14px;background:rgba(0,0,0,.65);overflow:auto';
+    ov.innerHTML = '<div style="width:100%;max-width:520px;box-sizing:border-box;margin:auto 0;padding:14px;border-radius:14px;background:var(--surf,#0d0808);border:1px solid var(--acc,#ff1f3d);color:var(--txt,#f0d8d8)">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px"><div style="font-size:18px;font-weight:800">Rama ' + esc(rama) + '</div>' +
+      '<button type="button" class="emx-rama-x" aria-label="Închide" style="width:36px;height:36px;border-radius:9px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txt,#f0d8d8);font-size:18px;cursor:pointer">✕</button></div>' +
+      '<div style="font-size:13px;color:var(--txtm,#c08a8a);margin-bottom:10px">Programul ramei · ' + esc(label) + '</div>' +
+      '<div style="display:flex;flex-direction:column;gap:6px">' + rows + '</div>' + note + '</div>';
+    document.body.appendChild(ov);
+    ov.addEventListener('click', function(e){ if (e.target === ov || e.target.closest('.emx-rama-x')) ov.remove(); });
+  }
+
   function css(){
     if (document.getElementById('azi-css')) return;
     var s = document.createElement('style'); s.id = 'azi-css';
@@ -1088,7 +1135,7 @@ function dayRangeLabelA(block, day, code, oi, A){
   var curOff = 0, qCode = '', qOff = null, built = false;
   function trLink(code, iso){
     return String(code).split('/').map(function(x){
-      return /\d{3}/.test(x) ? '<span data-tren="' + esc(x.trim()) + '" data-iso="' + iso + '" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px">' + esc(x) + '</span>' : esc(x);
+      return /\d{3}/.test(x) ? '<span data-tren="' + esc(x.trim()) + '" data-iso="' + iso + '" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px">' + esc(x) + '</span>' + ramaLink(x.trim(), iso) : esc(x);
     }).join('/');
   }
   /* apăsare pe un număr de tren: rezultatul apare în „Cine e la trenul?” */
@@ -1124,9 +1171,9 @@ function dayRangeLabelA(block, day, code, oi, A){
     if (!qCode) { qr.innerHTML = ''; return; }
     qr.innerHTML = '<div class="az-msg">Se caută…</div>';
     var off = qOff === null ? curOff : qOff, code = qCode, R;
-    try { R = await whoOnTrain(off, code); } catch(e){ qr.innerHTML = '<div class="az-msg">Nu am putut încărca fișa. Încearcă din nou.</div>'; return; }
+    try { await loadRame(); R = await whoOnTrain(off, code); } catch(e){ qr.innerHTML = '<div class="az-msg">Nu am putut încărca fișa. Încearcă din nou.</div>'; return; }
     if (off !== (qOff === null ? curOff : qOff) || code !== qCode) return;
-    var head = '<div class="az-qh">Tren <b>' + esc(code) + '</b> · ' + esc(labelOf(R.dt, R.now)) + '</div>';
+    var head = '<div class="az-qh">Tren <b>' + esc(code) + ramaLink(code, isoD(R.dt)) + '</b> · ' + esc(labelOf(R.dt, R.now)) + '</div>';
     if (!R.docs) { qr.innerHTML = '<div class="az-msg">Nu există fișă încărcată pentru această lună.</div>'; return; }
     head += tmHtml({ tm:R.tm });
     qr.innerHTML = R.people.length
@@ -1146,7 +1193,7 @@ function dayRangeLabelA(block, day, code, oi, A){
   }
   async function monthHtml(hits, dt, key){
     var now = new Date(), y = dt.getFullYear(), m = dt.getMonth(), rows = [], last = new Date(y, m + 1, 0).getDate();
-    try { await loadTurnusSets(y); } catch(e){}
+    try { await loadTurnusSets(y); } catch(e){} await loadRame();
     for (var d = 1; d <= last; d++){
       var parts = [], seen = {};
       for (var i = 0; i < hits.length; i++){
@@ -1167,7 +1214,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     var pr = box.querySelector('.az-pr'), my = ++pReq, dt = selDate(), key = dt.getFullYear() * 12 + dt.getMonth();
     pr.innerHTML = '<div class="az-msg">Se caută…</div>';
     try {
-      var M = await loadMonth(key), hits = findPerson(M.all.filter(function(o){ return !/neidentificat/i.test(o.block.name); }), pName).hits, html;
+      await loadRame(); var M = await loadMonth(key), hits = findPerson(M.all.filter(function(o){ return !/neidentificat/i.test(o.block.name); }), pName).hits, html;
       if (!hits.length) html = '<div class="az-msg">Nu găsesc persoana în fișele din ' + esc(EMXLuni.labelOf(key)) + '.</div>';
       else if (pMonth) html = await monthHtml(hits, dt, key);
       else {
@@ -1240,6 +1287,8 @@ function dayRangeLabelA(block, day, code, oi, A){
     };
     box.addEventListener('click', function(e){
       var t = e.target; if (!t || !t.closest) return;
+      var rm = t.closest('[data-rama]');
+      if (rm) { openRama(rm.getAttribute('data-rama'), rm.getAttribute('data-iso')); return; }
       var tr = t.closest('[data-tren]');
       if (tr) { openTrain(tr.getAttribute('data-tren'), tr.getAttribute('data-iso')); return; }
       if (t.closest('.az-vb')) { viewName = ''; viewRole = ''; isOpen = true; show(); return; }
@@ -1259,7 +1308,7 @@ function dayRangeLabelA(block, day, code, oi, A){
   }
   function sumHtml(r){
     return '<div class="az-sn">' + esc(r.person || memberName()) + '</div>' + r.trains.map(function(t){
-      return '<div class="az-st"><b>Tren ' + esc(t.code) + '</b>' +
+      return '<div class="az-st"><b>Tren ' + esc(t.code) + ramaLink(t.code, isoD(r.dt)) + '</b>' +
         (t.prez ? '<span>Prezentare <i>' + esc(t.prez) + '</i></span>' : '') + (t.rem ? '<span>Remizare <i>' + esc(t.rem) + '</i></span>' : '') + '</div>';
     }).join('');
   }
@@ -1287,7 +1336,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     paint({ dateLabel: labelOf(dt, now) }, true);
     if (qCode && changed) { qOff = null; runQuery(); }      // căutarea „cine e la tren” urmează ziua aleasă în cărtonaș
     var r;
-    try { r = await compute(o, null, viewName, viewRole); } catch(e){ if (my === reqId) { paint({ dateLabel: labelOf(dt, now) }, false); box.querySelector('.az-bd').innerHTML = '<div class="az-msg">Nu am putut încărca fișa. Încearcă din nou.</div>'; } return; }
+    try { await loadRame(); r = await compute(o, null, viewName, viewRole); } catch(e){ if (my === reqId) { paint({ dateLabel: labelOf(dt, now) }, false); box.querySelector('.az-bd').innerHTML = '<div class="az-msg">Nu am putut încărca fișa. Încearcă din nou.</div>'; } return; }
     if (my !== reqId) return;     // între timp s-a ales altă zi
     paint(r, false);
   }
