@@ -555,11 +555,24 @@ function dayRangeLabelA(block, day, code, oi, A){
       if (arr.indexOf(c) >= 0 || (alt && arr.indexOf(alt) >= 0)) return k; }
     return '';
   }
+  function prevIso(iso){ var p = String(iso).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] - 1); return isoD2(d); }
   function ramaLink(code, iso){
     if (!iso || !RAME) return '';
     return String(code).split('/').map(function(x){
-      var r = ramaOf(x.trim(), iso);
-      return r ? ' <span data-rama="' + esc(r) + '" data-iso="' + esc(iso) + '" title="Programul ramei ' + esc(r) + '" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:var(--acc,#ff1f3d);font-weight:700">(' + esc(r) + ')</span>' : '';
+      x = x.trim();
+      var r = ramaOf(x, iso), useIso = iso;
+      /* Trenurile de după miezul nopții (plecare înainte de 03:00, ex. 216534 la 00:30) aparțin
+         programului de rame din ziua precedentă, chiar dacă în programul persoanei apar pe ziua
+         următoare. La fel, un tren de seară care trece de miezul nopții, afișat pe ziua sosirii,
+         ia rama din ziua plecării dacă ziua afișată n-are program de rame pentru el. */
+      var tm = (typeof trTimes === 'function') ? trTimes(x) : null;
+      var opH = tm && tm.op ? parseInt(tm.op, 10) : null;
+      var night = opH !== null && (opH < 3 || (tm.os && tm.os < tm.op));
+      if (night) {
+        var pv = prevIso(iso), rp = ramaOf(x, pv);
+        if (rp && (opH < 3 || !r)) { r = rp; useIso = pv; }
+      }
+      return r ? ' <span data-rama="' + esc(r) + '" data-iso="' + esc(useIso) + '" title="Programul ramei ' + esc(r) + '" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:var(--acc,#ff1f3d);font-weight:700">(' + esc(r) + ')</span>' : '';
     }).join('');
   }
   function openRama(rama, iso){
