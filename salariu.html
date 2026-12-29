@@ -178,16 +178,16 @@ input[type="text"]:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc2
 
   <!-- PRELUARE DIN FISA DE LUCRU -->
   <div class="card">
-    <div class="card-title"><span class="dot dot-org"></span> Preia din fișă de lucru (grafic)</div>
+    <div class="card-title"><span class="dot dot-org"></span> Ore preluate din fișa de pontaj</div>
     <div class="upload-row">
       <div class="field">
-        <label>Nume angajat (nume + prenume, ca în grafic)</label>
+        <label>Nume angajat</label>
         <input type="text" id="numeAngajat" placeholder="ex: Nițu Ionuț">
       </div>
       <div class="field">
-        <label>Luna fișei (din care preiau orele)</label>
+        <label>Luna (orele se preiau din pontaj)</label>
         <select id="lunaFisa" style="background:var(--surf2);border:1px solid var(--bord2);border-radius:7px;color:var(--txt);font-family:'Exo 2',sans-serif;font-size:.9rem;padding:9px 11px;width:100%;outline:none"></select>
-        <span style="font-family:'Share Tech Mono',monospace;font-size:.62rem;color:var(--txtd)">Luna se ia din primul cuvânt al numelui fișei. Implicit: luna curentă (trece singură pe următoarea după 23:59:59).</span>
+        <span style="font-family:'Share Tech Mono',monospace;font-size:.62rem;color:var(--txtd)">Orele se iau din fișa de pontaj, calculate din turnusuri. Implicit: luna curentă.</span>
       </div>
       <button class="btn-extract" id="btnExtract" style="display:none" onclick="extrageDinFisa()">⚡ Preia orele automat</button>
       <div class="extract-status" id="extractStatus"></div>
@@ -825,7 +825,76 @@ function aplicaNormaLuna(){
   const key=lunaTouched?parseInt(sel.value,10):EMXLuni.currentKey();
   if(!isNaN(key)){document.getElementById('normaOre').value=normaLuna(key);onChange()}
 }
-document.getElementById('lunaFisa').addEventListener('change', function(){ lunaTouched = true; aplicaNormaLuna(); extrageDinFisa(); });
+
+// ── Orele se preiau din FIȘA DE PONTAJ (turnusurile administratorului), nu din fișa de lucru ──
+function pontajTotals(key){
+  const y=Math.floor(key/12), m=key%12;
+  let p=null; try{ p=JSON.parse(localStorage.getItem('cfr_'+y)||'null'); }catch(e){}
+  if(!p) return null;
+  let role='mecanici'; try{ const a=JSON.parse(localStorage.getItem('pontaj_auto')||'null'); if(a&&a.role)role=a.role; else { const r=localStorage.getItem('pontaj_rol'); if(r)role=r; } }catch(e){}
+  const DBX=p.DBX||{}, DBL=p.DBL||{};
+  let dbm=null;
+  if(role==='mecanici') dbm=p.db||null;
+  else dbm=DBX[role]||null;
+  if(!dbm || !Object.keys(dbm).length){
+    // caută luna cu ore în orice set salvat
+    const cands=[p.db,DBX.sefi,DBX.vanzatori,...Object.values(DBL)].filter(Boolean);
+    dbm=cands.find(d=>d[m]&&Object.values(d[m]).some(x=>x&&(x.ol||x.tn)))||dbm;
+  }
+  const month=(dbm&&dbm[m])||{};
+  const p2m=s=>{ if(!s||typeof s!=='string')return 0; const r=s.trim().match(/^(\d{1,3})[:\.](\d{2})$/); return r?Math.max(0,+r[1]*60+ +r[2]):0; };
+  const night=(a,b)=>{ const s=p2m(a),e=p2m(b); if(!a||!b)return 0; let t=e-s; if(t<0)t+=1440; let n=0; for(let i=0;i<t;i++){const r=(s+i)%1440; if(r>=1320||r<360)n++;} return n; };
+  const FH={'1-1':1,'1-2':1,'1-6':1,'1-7':1,'1-24':1,'5-1':1,'6-1':1,'8-15':1,'11-30':1,'12-1':1,'12-25':1,'12-26':1};
+  const aa=y%4,bb=y%7,cc=y%19,dd2=(19*cc+15)%30,ee=(2*aa+4*bb-dd2+34)%7;
+  const em=Math.floor((dd2+ee+114)/31),ed=((dd2+ee+114)%31)+1;
+  const easter=new Date(y,em-1,ed+13), hol={...FH};
+  const addH=n=>{const t=new Date(easter);t.setDate(t.getDate()+n);hol[(t.getMonth()+1)+'-'+t.getDate()]=1};
+  addH(-2);addH(0);addH(1);addH(49);addH(50);
+  const isFest=d=>{const dow=new Date(y,m,d).getDay();return dow===0||dow===6||!!hol[(m+1)+'-'+d]};
+  let tL=0,tN=0,tF=0,tO=0,zile=0,coZile=0;
+  const days=new Date(y,m+1,0).getDate();
+  for(let d=1;d<=days;d++){
+    const day=month[d]||month[String(d)]; if(!day) continue;
+    let n=p2m(day.on); if(!n&&day.prez&&day.iesire)n=night(day.prez,day.iesire);
+    let f=p2m(day.of); if(!f&&isFest(d)&&day.ol)f=p2m(day.ol);
+    let ol=p2m(day.ol);
+    if(day.xc){ Object.keys(day.xc).forEach(c=>{ const x=day.xc[c]; ol-=x.ol||0; n-=x.on||0; f-=x.of||0; if(c==='CO')coZile++; }); }
+    if(/concediu/i.test(day.note||'')&&!day.ol)coZile++;
+    tL+=Math.max(0,ol); tN+=Math.max(0,n); tF+=Math.max(0,f); tO+=p2m(day.oo);
+    if(day.tn||day.ol)zile++;
+  }
+  return {tL,tN,tF,tO,zile,coZile};
+}
+function preiaDinPontaj(){
+  const sel=document.getElementById('lunaFisa');
+  const key=lunaTouched?parseInt(sel.value,10):EMXLuni.currentKey();
+  if(isNaN(key))return false;
+  const t=pontajTotals(key);
+  const lbl=EMXLuni.labelOf(key);
+  if(!t||(!t.tL&&!t.zile)){
+    setStatus('Nu am ore în fișa de pontaj pentru '+lbl+'. Deschide întâi „Pontaj” (orele se pun singure din fișă), apoi revino aici.','err');
+    return false;
+  }
+  const norma=normaLuna(key);
+  const oreCO=t.coZile*8;
+  const supl=Math.max(0,Math.round((t.tL/60-norma)*100)/100);
+  const r2=x=>Math.round(x/60*100)/100;
+  document.getElementById('normaOre').value=norma;
+  document.getElementById('oreCO').value=oreCO;
+  document.getElementById('oreSuplI').value=supl;
+  document.getElementById('oreFestive').value=r2(t.tF);
+  document.getElementById('oreNoapte').value=r2(t.tN);
+  document.getElementById('oreCapSectie').value=r2(t.tO);
+  onChange();
+  const hm=x=>Math.floor(x/60)+':'+String(x%60).padStart(2,'0');
+  setStatus('<span class="hl">✓ Preluat din fișa de pontaj — '+lbl+'</span><br>'+
+    'Ore lucrate: '+hm(t.tL)+' ('+t.zile+' zile) &nbsp;|&nbsp; Normă: '+norma+' h &nbsp;|&nbsp; Supl.: '+supl+' h<br>'+
+    'Festive: '+hm(t.tF)+' &nbsp;|&nbsp; Noapte: '+hm(t.tN)+' &nbsp;|&nbsp; CO: '+t.coZile+' zile ('+oreCO+' h)<br>'+
+    'Cap secție (dormitor) = odihna totală din pontaj: '+hm(t.tO)+'.','ok');
+  return true;
+}
+
+document.getElementById('lunaFisa').addEventListener('change', function(){ lunaTouched = true; aplicaNormaLuna(); preiaDinPontaj(); });
 // AUTO: numele de la intrare + preluare singură la deschidere
 function autoNumeSalariu(){
   try{
@@ -835,7 +904,7 @@ function autoNumeSalariu(){
   }catch(e){}
 }
 document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') fillLuni(); });
-(async function(){ try{ const meta = await loadAllDocsMeta(); lunaDocs = []; CATS_LIST.forEach(c => (meta[c]||[]).forEach(d => lunaDocs.push(d))); }catch(e){} fillLuni(); aplicaNormaLuna(); autoNumeSalariu(); if(document.getElementById('numeAngajat').value.trim())extrageDinFisa(); })();
+(async function(){ try{ const meta = await loadAllDocsMeta(); lunaDocs = []; CATS_LIST.forEach(c => (meta[c]||[]).forEach(d => lunaDocs.push(d))); }catch(e){} fillLuni(); aplicaNormaLuna(); autoNumeSalariu(); preiaDinPontaj(); })();
 
 // Pornire
 incarca();
