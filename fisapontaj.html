@@ -1173,7 +1173,7 @@ function importBlock(b,luna,restore){
     if(!dd.src&&!dd.tn){if(codes.includes('CO'))dd.note='Concediu';else if(codes.includes('CM'))dd.note='CM';else if(codes.includes('TL'))dd.note='TL'}
   }
   if(restore)restore();
-  curM=m;recalcAll();save();renderTabs();renderTable();
+  curM=m;recalcAll();if(m===0)derivePrevYearJan1();save();renderTabs();renderTable();
   const lines=[];
   for(let d=1;d<=n;d++)if(cells[d].length||(by[d]&&by[d].some(k=>typeof k==='string')))lines.push(String(d).padStart(2,'0')+': '+(cells[d].length?cells[d].join(' '):'cod')+' → '+(by[d]?by[d].map(lbl).join('+'):'(continuare / neidentificat)'));
   return{ok,neid:sol.unid,lines};
