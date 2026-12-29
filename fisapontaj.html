@@ -412,6 +412,12 @@ function loadYear0(){
   try{const s=localStorage.getItem('cfr_'+curYear);if(s){const p=JSON.parse(s),x=p.TNX||{},y=p.DBX||{};
     DBS={mecanici:p.db||{},sefi:y.sefi||{},vanzatori:y.vanzatori||{}};TNS={mecanici:p.TN||{},sefi:x.sefi||{},vanzatori:x.vanzatori||{}};
     Object.assign(DBS,p.DBL||{});Object.assign(TNS,p.TNL||{})}}catch(e){}
+  // Turnusurile nu depind de an: dacă setul e gol în anul deschis, îl ia din cel mai apropiat an care îl are.
+  for(let dd=1;dd<=11;dd++){let done=true;Object.keys(ROLES).forEach(r=>{if(!Object.keys(TNS[r]||{}).length)done=false});
+    if(done&&Object.keys(TNS).some(k=>k.includes('|')))break;
+    [curYear-dd,curYear+dd].forEach(y=>{if(y<YEAR_MIN||y>YEAR_MAX)return;try{const s2=localStorage.getItem('cfr_'+y);if(!s2)return;const p=JSON.parse(s2),x=p.TNX||{};
+      const cand={mecanici:p.TN||{},sefi:x.sefi||{},vanzatori:x.vanzatori||{}};Object.assign(cand,p.TNL||{});
+      Object.keys(cand).forEach(k=>{if(!Object.keys(TNS[k]||{}).length&&Object.keys(cand[k]||{}).length)TNS[k]=cand[k]})}catch(e){}})}
   Object.keys(ROLES).forEach(r=>{const k=r+'|'+DEF_LOC;
     [[TNS],[DBS]].forEach(([O])=>{if(O[k]){if(O===DBS){O[r]=O[r]||{};Object.keys(O[k]).forEach(m=>{if(!O[r][m])O[r][m]=O[k][m]})}else{O[r]=O[r]||{};Object.keys(O[k]).forEach(c=>{if(!O[r][c])O[r][c]=O[k][c]})}delete O[k]}});});
   TN=TNS[SK()]=TNS[SK()]||{};db=DBS[SK()]=DBS[SK()]||{};
