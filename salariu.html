@@ -660,11 +660,12 @@ function parseGrafic(lines){
 }
 
 function findMatches(candidates, numeCautat){
-  const targetWords = new Set(normDiac(numeCautat).split(/\s+/).filter(Boolean));
+  // „Nitu Ionut Vladut” găsește „NITU IONUT” din fișă și invers (ca pe prima pagină)
+  const targetWords = new Set(normDiac(numeCautat).split(/[^a-z0-9]+/).filter(Boolean));
   return candidates.filter(c=>{
-    const fullWords = new Set(normDiac(c.surname+' '+c.firstname).split(/\s+/).filter(Boolean));
-    for(const w of targetWords){ if(!fullWords.has(w)) return false; }
-    return true;
+    const fullWords = new Set(normDiac(c.surname+' '+c.firstname).split(/[^a-z0-9]+/).filter(Boolean));
+    const inter=[...targetWords].filter(w=>fullWords.has(w)).length;
+    return inter>=Math.min(2,targetWords.size,fullWords.size);
   });
 }
 
@@ -765,7 +766,12 @@ async function extrageDinFisa(){
       return;
     }
 
-    const matches = dedupeCandidates(findMatches(allCandidates, nume));
+    let matches = dedupeCandidates(findMatches(allCandidates, nume));
+    // același om în mai multe fișe ale lunii: îl luăm pe cel cu cele mai multe ore reale
+    if(matches.length>1){
+      const names=new Set(matches.map(c=>normDiac(c.surname+' '+c.firstname)));
+      if(names.size===1)matches=[matches.slice().sort((a,b)=>(b.servTotal||0)-(a.servTotal||0))[0]];
+    }
     if(matches.length===0){
       setStatus(`Nu am găsit "${nume}" în fișele din ${lunaEticheta}. Verifică ortografia sau alege altă lună.`, 'err');
       btn.disabled = false;
