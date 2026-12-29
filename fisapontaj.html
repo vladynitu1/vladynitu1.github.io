@@ -447,6 +447,7 @@ function recalcAll(){
   }));
   Object.keys(db).forEach(ms=>Object.keys(db[ms]).forEach(ds=>{
     const dd=db[ms][ds];
+    if(+ms===0&&+ds===1&&!dd.src)return; // continuarea din anul trecut rămâne cum e
     if(dd.src||(dd.overflow&&/continuare|început/.test(dd.note||''))){const s=dd.src||'',sn=dd.snap;db[ms][ds]=blankDay();db[ms][ds].src=s;db[ms][ds].snap=sn;db[ms][ds].supp=dd.supp}
   }));
   const acc={},acc2={};
