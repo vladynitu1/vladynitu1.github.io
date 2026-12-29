@@ -517,7 +517,7 @@ function recalcAll(){
       A(new Date(curYear,m,d)).notes.push(t.note||'');
     });
   });
-  Object.values(acc).forEach(x=>fillDay(gd(x.m,x.d),x));
+  Object.values(acc).forEach(x=>{if(x.m===0&&x.d===1){const o=gd(0,1);if(!o.src&&(o.tn||o.ol))return}fillDay(gd(x.m,x.d),x)});
   writeNextYear(acc2);
 }
 function fillDay(dd,x){
