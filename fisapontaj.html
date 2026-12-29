@@ -1111,7 +1111,11 @@ function solveCells(cells,n){
 function importBlock(b,luna,restore){
   const m=luna-1,n=new Date(curYear,luna,0).getDate(),cells={};
   for(let d=1;d<=n;d++)cells[d]=trainsOf(b.dayCodes[d]);
-  for(let d=1;d<=n;d++){const o=gd(m,d);if(o.src||(o.overflow&&/continuare|început/.test(o.note||''))){db[m][d]=blankDay();db[m][d].supp=o.supp}}
+  // Continuarea din luna trecută (ziua 1 cu ore/turnus deja puse, fără src din fișă) se păstrează:
+  // nu se șterge și nu se pune turnus nou peste ea.
+  const keep1=(()=>{const o=gd(m,1);return !o.src&&(o.tn||o.ol||o.prez||(o.overflow&&/continuare/.test(o.note||'')))})();
+  if(keep1)cells[1]=[];
+  for(let d=1;d<=n;d++){if(d===1&&keep1)continue;const o=gd(m,d);if(o.src||(o.overflow&&/continuare|început/.test(o.note||''))){db[m][d]=blankDay();db[m][d].supp=o.supp}}
   const sol=solveCells(cells,n),by={};
   sol.res.forEach(r=>{(by[r.d]=by[r.d]||[]).push(r.k)});
   let ok=0;
