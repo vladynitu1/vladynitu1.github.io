@@ -507,7 +507,8 @@ function writeNextYear(acc2){
   o=o||{db:{},TN:{}};o.db=o.db||{};
   let tgt=o.db;const _k=SK();if(_k.includes('|')){o.DBL=o.DBL||{};o.DBL[_k]=o.DBL[_k]||{};tgt=o.DBL[_k]}else if(ROLE!=='mecanici'){o.DBX=o.DBX||{};o.DBX[ROLE]=o.DBX[ROLE]||{};tgt=o.DBX[ROLE]}
   const J=tgt[0]=tgt[0]||{};
-  Object.keys(J).forEach(d=>{const x=J[d];if(x.overflow&&/continuare|început/.test(x.note||''))J[d]=blankDay()});
+  // Doar 1 ianuarie se regenerează din decembrie; restul lunii ianuarie nu se atinge.
+  if(J[1]&&J[1].overflow&&/continuare|început/.test(J[1].note||''))J[1]=blankDay();
   days.forEach(x=>{
     if(x.m!==0)return;
     const dd=J[x.d]||(J[x.d]=blankDay());
