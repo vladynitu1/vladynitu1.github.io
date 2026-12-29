@@ -584,8 +584,18 @@ function parseGrafic(lines){
     // Linia cu "Festive": la Mecanici are cuvântul "efect" ("CHIFOR efect 16537 ... Festive"),
     // la Șefi Tren / Vânzători bilete NU are "efect" deloc ("STEFAN CO CO 216511 ... Festive").
     // Îl facem opțional ca să prindem ambele formate.
-    const mm = lines[i].match(/^(?:\d{1,2}\s+)?(\S+)\s+(?:efect\s+)?(.*)\s+Festive\s*$/i);
-    if(!mm) continue;
+    let mm = lines[i].match(/^(?:\d{1,2}\s+)?(\S+)\s+(?:efect\s+)?(.*)\s+Festive\s*$/i);
+    let festNext = '';
+    if(mm && !/^[A-Za-z\u0102\u0103\u00C2\u00E2\u00CE\u00EE\u0218\u0219\u021A\u021B\u015E\u015F\u0162\u0163-]{2,}$/.test(mm[1])) mm = null; // „L ... Festive” nu e nume
+    if(!mm){
+      // Format nou (Ianuarie bc): numele e pe rândul următor, cu totalul Festive la final,
+      // iar rândul cu „Festive” e deasupra lui, fără nume.
+      if(!/\sFestive\s*$/i.test(lines[i]) || i+1>=lines.length) continue;
+      const nm = lines[i+1].match(/^(?:\d{1,2}\s+)?([A-Za-z\u0102\u0103\u00C2\u00E2\u00CE\u00EE\u0218\u0219\u021A\u021B\u015E\u015F\u0162\u0163-]{2,})\s+(.*?)\s+(\d{1,3}:\d{2})\s*$/);
+      if(!nm) continue;
+      mm = [lines[i+1], nm[1], nm[2]];
+      festNext = nm[3];
+    }
     const surname = mm[1];
     if(/^(Nume|Prenume|Data|Nr|crt)$/i.test(surname)) continue; // linii de antet, nu angajat
     const efectBody = mm[2];
@@ -595,13 +605,18 @@ function parseGrafic(lines){
     // distanță dacă între ele s-au strecurat fragmente dintr-o etichetă verticală ruptă
     // (litere răzlețe, cuvinte rupte etc.). Scanăm înainte până găsim un rând valid, nu ne
     // oprim la primul rând care nu se potrivește.
-    let firstname = '', festive = '';
-    for(let k=i+1; k<Math.min(i+6, lines.length); k++){
+    let firstname = '', festive = festNext;
+    for(let k=i+(festNext?2:1); k<Math.min(i+7, lines.length); k++){
       const lk = lines[k];
       if(/Festive\s*$/i.test(lk)) break; // am ajuns la următorul angajat fără să găsim prenumele
       if(/^Nume\s+Data/i.test(lk)) break; // antet nou de tabel
       const fm = lk.match(/^(?:\d{1,2}\s+)?(\S+)\s+.*?(\d{1,3}:\d{2})\s*$/);
-      if(fm){ firstname = fm[1]; festive = fm[2]; break; }
+      if(fm){ firstname = fm[1]; if(!festive) festive = fm[2]; break; }
+      if(festNext){
+        // format nou: prenumele e pe rând fără total la final (ex. „CRISTIAN 216582 ...”)
+        const fn = lk.match(/^(?:\d{1,2}\s+)?([A-Za-z\u0102\u0103\u00C2\u00E2\u00CE\u00EE\u0218\u0219\u021A\u021B\u015E\u015F\u0162\u0163-]{2,})\s+[\dL]/);
+        if(fn && !/^(Ore|CO|Serv|Nume|Prenume|Data)$/i.test(fn[1])){ firstname = fn[1]; break; }
+      }
     }
     if(!firstname) continue;
 
