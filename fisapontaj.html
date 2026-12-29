@@ -406,7 +406,40 @@ async function loadFromGithub(){
     setSyncStatus('ok','Sincronizat cu GitHub');return true;
   }catch(e){setSyncStatus('err','Eroare: '+e.message);return false}
 }
-function loadYear(){loadYear0();mergeShared()}
+function loadYear(){loadYear0();mergeShared();derivePrevYearJan1()}
+// Dacă 1 ianuarie e gol, continuarea se ia din 31 decembrie anul trecut (turnus care trece de miezul nopții).
+function derivePrevYearJan1(){
+  try{
+    const jan=db[0]=db[0]||{},d1=jan[1];
+    if(d1&&(d1.src||d1.tn||d1.ol))return;
+    const p=JSON.parse(localStorage.getItem('cfr_'+(curYear-1))||'null');if(!p)return;
+    let pdb=p.db||{};const _k=SK();
+    if(_k.includes('|'))pdb=(p.DBL||{})[_k]||{};
+    else if(ROLE!=='mecanici')pdb=(p.DBX||{})[ROLE]||{};
+    const dec=pdb[11]||{},d31=dec[31];if(!d31||!d31.src)return;
+    let pTN=p.TN||{};
+    if(_k.includes('|'))pTN=(p.TNL||{})[_k]||pTN;
+    else if(ROLE!=='mecanici')pTN=(p.TNX||{})[ROLE]||pTN;
+    const nums=parseSrc(d31.src,d31.snap);if(!nums)return;
+    let ol=0,on=0,tns=[];
+    nums.forEach(num=>{
+      const t=(d31.snap&&d31.snap[num])||pTN[num]||TN[num];if(!t||!t.segmente)return;
+      let cur=0;
+      t.segmente.forEach(sg=>{
+        const sM=p2m(sg.prez),eM=p2m(sg.iesire);if(sM<0||eM<0)return;
+        let st=sM;while(st<cur)st+=1440;let en=eM;while(en<=st)en+=1440;
+        if(en>1440){const a=Math.max(st,1440);ol+=en-a;for(let tt=a;tt<en;tt++){const r=tt%1440;if(r>=1320||r<360)on++}if(!tns.includes(lbl(num)))tns.push(lbl(num))}
+        cur=en;
+      });
+    });
+    if(ol>0){
+      const dd=jan[1]=blankDay();
+      dd.tn=tns.join('+');dd.prez='00:00';dd.iesire=hhmm(ol%1440);
+      dd.ol=fmtm(ol);dd.on=fmtm(on);dd.of=fmtm(ol);
+      dd.overflow=true;dd.note=' (continuare)';
+    }
+  }catch(e){}
+}
 function loadYear0(){
   DBS={mecanici:{},sefi:{},vanzatori:{}};TNS={mecanici:{},sefi:{},vanzatori:{}};
   try{const s=localStorage.getItem('cfr_'+curYear);if(s){const p=JSON.parse(s),x=p.TNX||{},y=p.DBX||{};
