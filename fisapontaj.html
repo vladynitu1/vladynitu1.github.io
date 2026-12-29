@@ -106,7 +106,7 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
 .hol-row{display:flex;gap:10px;padding:2px 0}.hol-date{color:var(--acc);font-family:'Share Tech Mono',monospace}
 .fld{background:var(--surf2);border:1px solid var(--bord2);border-radius:5px;color:var(--txt);font-size:.82rem;padding:6px 9px;width:100%}
 </style>
-<script src="theme.js?v=21"></script>
+<script src="theme.js?v=24"></script>
 <script src="sezon.js?v=5" defer></script>
 <script src="luni.js?v=1"></script>
 </head>
@@ -131,9 +131,9 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
   <div><h1>Fișă Pontaj</h1><p>EVIDENȚĂ ORE • TURNUS 1–12+ • TOATE LUNILE</p></div>
   <div class="hdr-right">
     <button class="yr-badge" id="yrBadge" onclick="openYearModal()">📅 2026</button>
-    <button class="btn btn-o" onclick="openEditor()">⚙ Turnus-uri</button>
+    <button class="btn btn-o" id="editorBtn" style="display:none" onclick="openEditor()">⚙ Turnus-uri</button>
     <button class="btn btn-g" id="importTnBtn" style="display:none" onclick="openImportTn()">⬆ Import Turnusuri</button>
-    <button class="btn btn-g" onclick="openPreia()">📥 Preia din fișă</button>
+    <button class="btn btn-g" id="preiaBtn" style="display:none" onclick="openPreia()">📥 Preia din fișă</button>
   </div>
 </div>
 
@@ -570,9 +570,17 @@ function applyFromInput(val,m,d){
 
 // ── RENDER ──
 function init(){
-  load();loadShared();setTimeout(schedulePublish,5000);autoDetectScope();
+  try{load()}catch(e){}
+  try{loadShared()}catch(e){}
+  setTimeout(schedulePublish,5000);
+  try{autoDetectScope()}catch(e){}
+  if(IS_ADMIN){['editorBtn','preiaBtn'].forEach(id=>{const b=document.getElementById(id);if(b)b.style.display=''})}
   document.getElementById('yrBadge').textContent='📅 '+curYear;
-  renderTags();renderTabs();renderTable();buildAddTnBox();updateStickyOffset();
+  try{renderTags()}catch(e){}
+  try{renderTabs()}catch(e){}
+  try{renderTable()}catch(e){}
+  try{buildAddTnBox()}catch(e){}
+  try{updateStickyOffset()}catch(e){}
 }
 function updateStickyOffset(){
   const b=document.querySelector('.board');
@@ -586,9 +594,8 @@ function renderTags(){
     const note=(src[k].note||'').trim();sp.textContent=lbl(k)+(note?` (${note})`:'');w.appendChild(sp);
   });
   const lab=t=>{const e=document.createElement('div');e.style.cssText='width:100%;font-size:.62rem;color:var(--txtd);text-transform:uppercase;letter-spacing:1.5px;margin-top:2px';e.textContent=t;w.appendChild(e)};
-  const sh=ghToken?{}:SHARED;
-  if(Object.keys(sh).length){lab('🔒 Exemplu — turnusuri publicate de administrator');add(sh,' t12');if(Object.keys(TN).length)lab('Turnusurile tale')}
-  add(TN,'');
+  if(!IS_ADMIN){if(Object.keys(SHARED).length){lab('Turnusuri');add(SHARED,' t12')}}
+  else add(TN,'');
   renderRoleBar();
   updateStickyOffset();
 }
@@ -1157,15 +1164,21 @@ function importBlock(b,luna,restore){
   // nu se șterge și nu se pune turnus nou peste ea.
   const keep1=(()=>{const o=gd(m,1);return !o.src&&(o.tn||o.ol||o.prez||(o.overflow&&/continuare/.test(o.note||'')))})();
   if(keep1)cells[1]=[];
-  for(let d=1;d<=n;d++){if(d===1&&keep1)continue;const o=gd(m,d);if(o.src||(o.overflow&&/continuare|început/.test(o.note||''))){db[m][d]=blankDay();db[m][d].supp=o.supp}}
+  // excepție: zilele 1–12 decembrie 2026 ale lui Nițu Ionuț, puse manual pe turnusurile vechi, nu se șterg
+  const manual={};const isNituDec=curYear===2026&&luna===12&&/nitu/.test(normS(b.name||''))&&/ionut/.test(normS(b.name||''));
+  if(isNituDec)for(let d=1;d<=12;d++){const o=gd(m,d);if(!o.src&&(o.tn||o.ol||o.prez))manual[d]=1}
+  Object.keys(manual).forEach(d=>cells[d]=[]);
+  for(let d=1;d<=n;d++){if(d===1&&keep1)continue;if(manual[d])continue;const o=gd(m,d);if(o.src||(o.overflow&&/continuare|început/.test(o.note||''))){db[m][d]=blankDay();db[m][d].supp=o.supp}}
   const sol=solveCells(cells,n),by={};
   sol.res.forEach(r=>{(by[r.d]=by[r.d]||[]).push(r.k)});
   let ok=0;
   Object.keys(by).forEach(d=>{
+    if(manual[d])return;
     const ks=by[d].sort((x,y)=>x-y),dd=gd(m,+d);
     dd.src=ks.map(lbl).join('+');dd.snap=snapOf(ks);clearSupp(m,+d);ok+=ks.length;
   });
   for(let d=1;d<=n;d++){
+    if(manual[d])continue;
     if(cells[d].length)continue;
     const dd=gd(m,d),codes=(b.dayCodes[d]||[]).map(t=>t.toUpperCase());
     const hit=codes.find(c=>/^[A-Z]{1,6}$/.test(c)&&TN[c]&&TN[c].segmente&&TN[c].segmente.length);
@@ -1254,7 +1267,7 @@ function allScopeSets(){
   const keys=new Set([...Object.keys(SHAREDS||{}),...Object.keys(TNS)]),m={};
   keys.forEach(k=>{
     if(k!==ROLE&&!k.startsWith(ROLE+'|'))return;
-    const set={...((SHAREDS||{})[k]||{}),...(IS_ADMIN?(TNS[k]||{}):(TNS[ROLE]||{}))}; // vizitator: turnusurile lui locale se aplică peste orice punct
+    const set={...((SHAREDS||{})[k]||{}),...(IS_ADMIN?(TNS[k]||{}):{})}; // vizitator: doar turnusurile administratorului
     if(Object.keys(set).length)m[k]=set;
   });
   return m;
@@ -1310,7 +1323,7 @@ async function preiaNume(name){
   const chosen=pickPreiaSet(c0,found[0].doc.filename,luna);
   if(IS_ADMIN&&chosen){const loc=chosen.key.includes('|')?chosen.key.split('|')[1]:DEF_LOC;if(normL(loc)!==normL(LOC))switchScope(ROLE,loc)}
   const saved=TN;
-  if(chosen)TN={...chosen.set};else if(!ghToken)TN={...SHARED,...TN};
+  if(chosen)TN={...chosen.set};else if(!ghToken)TN={...SHARED};
   const nUsed=Object.keys(TN).length;
   if(!nUsed){TN=saved;setPreiaStatus('❌ Nu există turnusuri pentru '+RL()+'. Adaugă-le din ⚙ Turnus-uri sau alege alt rol de mai sus.','var(--red)');return}
   let r;try{r=importBlock(c0,luna,()=>{TN=saved})}finally{TN=saved}
@@ -1323,7 +1336,47 @@ async function preiaNume(name){
   setPreiaStatus(msg);
 }
 
+// ── AUTO: orele se pun singure din fișă, după numele de la intrare ──
+async function autoPreiaPontaj(){
+  const name=memberNameP();if(!name)return;
+  try{
+    const [a,b]=await Promise.all([ghRaw('data/mecanici/index.json'),ghRaw('data/conductori/index.json')]);
+    PREIA_DOCS=[];
+    (Array.isArray(a)?a:[]).forEach(d=>PREIA_DOCS.push(Object.assign({},d,{_cat:'mecanici'})));
+    (Array.isArray(b)?b:[]).forEach(d=>PREIA_DOCS.push(Object.assign({},d,{_cat:'conductori'})));
+    if(!PREIA_DOCS.length||!window.EMXLuni)return;
+    if(!Object.keys(SHAREDS||{}).length)await loadShared();
+    const curKey=EMXLuni.currentKey();
+    const keys=[...new Set(PREIA_DOCS.map(d=>EMXLuni.info(d).key))].filter(k=>k===curKey||k===curKey-1).sort((x,y)=>x-y);
+    const savedYear=curYear,savedM=curM;
+    for(const key of keys){
+      const y=Math.floor(key/12),luna=(key%12)+1;
+      if(y!==curYear){save();curYear=y;loadYear()}
+      const docs=docsLoc(key);if(!docs.length)continue;
+      const datas=await Promise.all(docs.map(d=>ghRaw('data/'+d._cat+'/'+d.id+'.json').then(x=>({d,x})).catch(()=>({d,x:null}))));
+      const found0=[];datas.forEach(({d,x})=>{if(x&&x.rows)splitBlocksStructured(x.rows).forEach(bl=>found0.push({b:bl,doc:d}))});
+      const found=findPersonP(found0,name);if(!found.length)continue;
+      found.sort((x,z)=>Math.abs(normS(x.b.name).length-normS(name).length)-Math.abs(normS(z.b.name).length-normS(name).length));
+      const c0=found[0].b;
+      const r=String(c0.role||'');
+      const role=/sef/i.test(normS(r))?'sefi':/bilete/i.test(normS(r))?'vanzatori':/mecanic/i.test(normS(r))?'mecanici':(found[0].doc._cat==='mecanici'?'mecanici':null);
+      if(role&&role!==ROLE)switchScope(role,LOC);
+      const chosen=pickPreiaSet(c0,found[0].doc.filename,luna);
+      if(chosen){const loc=chosen.key.includes('|')?chosen.key.split('|')[1]:DEF_LOC;if(normL(loc)!==normL(LOC))switchScope(ROLE,loc)}
+      const saved=TN;
+      if(chosen)TN={...chosen.set};else if(!ghToken)TN={...SHARED};
+      if(Object.keys(TN).length){try{importBlock(c0,luna,()=>{TN=saved})}finally{TN=saved}}
+      else TN=saved;
+    }
+    if(curYear!==savedYear){save();curYear=savedYear;loadYear()}
+    curM=savedM;renderTags();renderTabs();renderTable();
+  }catch(e){}
+}
+
 init();
+// dacă ceva a oprit randarea la încărcare, o refacem o dată
+setTimeout(()=>{try{if(!document.getElementById('mtabs').children.length){renderTags();renderTabs();renderTable()}}catch(e){}},600);
+setTimeout(autoPreiaPontaj,900);
 </script>
 <script>
 // ── IMPORT TURNUSURI (doar admin) ──

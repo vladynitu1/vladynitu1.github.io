@@ -189,7 +189,7 @@ input[type="text"]:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc2
         <select id="lunaFisa" style="background:var(--surf2);border:1px solid var(--bord2);border-radius:7px;color:var(--txt);font-family:'Exo 2',sans-serif;font-size:.9rem;padding:9px 11px;width:100%;outline:none"></select>
         <span style="font-family:'Share Tech Mono',monospace;font-size:.62rem;color:var(--txtd)">Luna se ia din primul cuvânt al numelui fișei. Implicit: luna curentă (trece singură pe următoarea după 23:59:59).</span>
       </div>
-      <button class="btn-extract" id="btnExtract" onclick="extrageDinFisa()">⚡ Preia orele automat</button>
+      <button class="btn-extract" id="btnExtract" style="display:none" onclick="extrageDinFisa()">⚡ Preia orele automat</button>
       <div class="extract-status" id="extractStatus"></div>
     </div>
   </div>
@@ -819,9 +819,17 @@ function aplicaNormaLuna(){
   const key=lunaTouched?parseInt(sel.value,10):EMXLuni.currentKey();
   if(!isNaN(key)){document.getElementById('normaOre').value=normaLuna(key);onChange()}
 }
-document.getElementById('lunaFisa').addEventListener('change', function(){ lunaTouched = true; aplicaNormaLuna(); });
+document.getElementById('lunaFisa').addEventListener('change', function(){ lunaTouched = true; aplicaNormaLuna(); extrageDinFisa(); });
+// AUTO: numele de la intrare + preluare singură la deschidere
+function autoNumeSalariu(){
+  try{
+    const m=JSON.parse(localStorage.getItem('emx_member')||sessionStorage.getItem('emx_member')||'null');
+    const nm=m&&m.n?String(m.n):(localStorage.getItem('pontaj_nume')||'');
+    if(nm)document.getElementById('numeAngajat').value=nm;
+  }catch(e){}
+}
 document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') fillLuni(); });
-(async function(){ try{ const meta = await loadAllDocsMeta(); lunaDocs = []; CATS_LIST.forEach(c => (meta[c]||[]).forEach(d => lunaDocs.push(d))); }catch(e){} fillLuni(); aplicaNormaLuna(); })();
+(async function(){ try{ const meta = await loadAllDocsMeta(); lunaDocs = []; CATS_LIST.forEach(c => (meta[c]||[]).forEach(d => lunaDocs.push(d))); }catch(e){} fillLuni(); aplicaNormaLuna(); autoNumeSalariu(); if(document.getElementById('numeAngajat').value.trim())extrageDinFisa(); })();
 
 // Pornire
 incarca();
