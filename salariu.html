@@ -180,7 +180,7 @@ input[type="text"]:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc2
   <div class="card">
     <div class="card-title"><span class="dot dot-org"></span> Ore preluate din fișa de pontaj</div>
     <div class="upload-row">
-      <div class="field">
+      <div class="field" id="numeField">
         <label>Nume angajat</label>
         <input type="text" id="numeAngajat" placeholder="ex: Nițu Ionuț">
       </div>
@@ -192,6 +192,24 @@ input[type="text"]:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc2
       <button class="btn-extract" id="btnExtract" style="display:none" onclick="extrageDinFisa()">⚡ Preia orele automat</button>
       <div class="extract-status" id="extractStatus"></div>
     </div>
+  </div>
+
+  <!-- ADMIN: valori pe rol (doar cu token) -->
+  <div class="card" id="adminCard" style="display:none">
+    <div class="card-title"><span class="dot dot-red"></span> Admin — salarii pe rol</div>
+    <div class="grid">
+      <div class="field"><label>Mecanic — salariu încadrare</label><div class="input-wrap"><input type="number" id="admMecSal" min="0"><span class="input-unit">RON</span></div></div>
+      <div class="field"><label>Mecanic — valoare bon</label><div class="input-wrap"><input type="number" id="admMecBon" min="0"><span class="input-unit">RON</span></div></div>
+      <div class="field"><label>Mecanic — avans</label><div class="input-wrap"><input type="number" id="admMecAv" min="0"><span class="input-unit">RON</span></div></div>
+      <div class="field"><label>Șef tren — salariu încadrare</label><div class="input-wrap"><input type="number" id="admSefSal" min="0"><span class="input-unit">RON</span></div></div>
+      <div class="field"><label>Șef tren — valoare bon</label><div class="input-wrap"><input type="number" id="admSefBon" min="0"><span class="input-unit">RON</span></div></div>
+      <div class="field"><label>Șef tren — avans</label><div class="input-wrap"><input type="number" id="admSefAv" min="0"><span class="input-unit">RON</span></div></div>
+      <div class="field"><label>Vânzător bilete — salariu încadrare</label><div class="input-wrap"><input type="number" id="admVanSal" min="0"><span class="input-unit">RON</span></div></div>
+      <div class="field"><label>Vânzător bilete — valoare bon</label><div class="input-wrap"><input type="number" id="admVanBon" min="0"><span class="input-unit">RON</span></div></div>
+      <div class="field"><label>Vânzător bilete — avans</label><div class="input-wrap"><input type="number" id="admVanAv" min="0"><span class="input-unit">RON</span></div></div>
+    </div>
+    <button class="btn-extract" style="display:block" onclick="salveazaAdminSalarii()">💾 Salvează valorile pe rol</button>
+    <div class="extract-status" id="adminStatus"></div>
   </div>
 
   <!-- SALARIU & NORMA -->
@@ -695,7 +713,7 @@ function aplicaCandidat(c, normaFallback){
   const totalCS75   = hmToDec(c.cs75);
   const totalFest   = hmToDec(c.festive);
   const oreCO        = c.coCount * 8;
-  const oreSupl       = Math.max(0, Math.round((totalServ - norma)*100)/100);
+  const oreSupl       = Math.max(0, Math.round((totalServ + oreCO - norma)*100)/100);
 
   document.getElementById('normaOre').value      = norma;
   document.getElementById('oreCO').value          = oreCO;
@@ -904,8 +922,98 @@ function autoNumeSalariu(){
     if(nm)document.getElementById('numeAngajat').value=nm;
   }catch(e){}
 }
+
+// ── Admin: valori pe rol (mecanic / șef tren / vânzător bilete), salvate pe site ──
+const IS_ADMIN_SAL = !!localStorage.getItem('emx_gh_token');
+let salariiRoluri = null;
+function rolDinPontaj(){
+  try{ const a=JSON.parse(localStorage.getItem('pontaj_auto')||'null'); if(a&&a.role)return a.role;
+    const r=localStorage.getItem('pontaj_rol'); if(r)return r; }catch(e){}
+  return 'mecanici';
+}
+function aplicaRolSalariu(role){
+  if(!salariiRoluri||!salariiRoluri[role])return false;
+  const v=salariiRoluri[role];
+  if(v.salariu)document.getElementById('salariuBaza').value=v.salariu;
+  if(v.bon)document.getElementById('valoareBon').value=v.bon;
+  if(v.avans)document.getElementById('avansRon').value=v.avans;
+  onChange();
+  return true;
+}
+async function incarcaSalariiRoluri(){
+  try{ const d=await ghFetchRaw('data/salarii-roluri.json'); if(d&&typeof d==='object')salariiRoluri=d; }catch(e){}
+  if(IS_ADMIN_SAL){
+    const card=document.getElementById('adminCard'); if(card)card.style.display='';
+    const set=(id,val)=>{const el=document.getElementById(id); if(el&&val)el.value=val};
+    const s=salariiRoluri||{};
+    set('admMecSal',s.mecanici&&s.mecanici.salariu); set('admMecBon',s.mecanici&&s.mecanici.bon); set('admMecAv',s.mecanici&&s.mecanici.avans);
+    set('admSefSal',s.sefi&&s.sefi.salariu); set('admSefBon',s.sefi&&s.sefi.bon); set('admSefAv',s.sefi&&s.sefi.avans);
+    set('admVanSal',s.vanzatori&&s.vanzatori.salariu); set('admVanBon',s.vanzatori&&s.vanzatori.bon); set('admVanAv',s.vanzatori&&s.vanzatori.avans);
+  }else{
+    const nf=document.getElementById('numeField'); if(nf)nf.style.display='none';
+  }
+  aplicaRolSalariu(rolDinPontaj());
+}
+async function salveazaAdminSalarii(){
+  const st=document.getElementById('adminStatus');
+  const num=id=>{const v=parseFloat(document.getElementById(id).value);return isNaN(v)?0:v};
+  const data={
+    mecanici:{salariu:num('admMecSal'),bon:num('admMecBon'),avans:num('admMecAv')},
+    sefi:{salariu:num('admSefSal'),bon:num('admSefBon'),avans:num('admSefAv')},
+    vanzatori:{salariu:num('admVanSal'),bon:num('admVanBon'),avans:num('admVanAv')}
+  };
+  const token=localStorage.getItem('emx_gh_token');
+  if(!token){st.className='extract-status show err';st.textContent='Nu ai token admin.';return}
+  st.className='extract-status show';st.textContent='Se salvează...';
+  try{
+    const path='data/salarii-roluri.json';
+    const api='https://api.github.com/repos/'+GH_OWNER+'/'+GH_REPO+'/contents/'+path;
+    let sha=null;
+    const cur=await fetch(api+'?ref='+GH_BRANCH,{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
+    if(cur.ok){const j=await cur.json();sha=j.sha}
+    const body={message:'Salarii pe rol (admin)',branch:GH_BRANCH,content:btoa(unescape(encodeURIComponent(JSON.stringify(data,null,2))))};
+    if(sha)body.sha=sha;
+    const res=await fetch(api,{method:'PUT',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(!res.ok)throw new Error('GitHub '+res.status);
+    salariiRoluri=data;
+    aplicaRolSalariu(rolDinPontaj());
+    st.className='extract-status show ok';st.textContent='✓ Salvat. Valorile se aplică automat după rolul fiecăruia.';
+  }catch(e){st.className='extract-status show err';st.textContent='Nu s-a putut salva: '+e.message}
+}
+// Admin: numele schimbat -> orele + salariul persoanei respective, din fișa lunii
+let numeTimer=null;
+async function adminPreiaPersoana(){
+  if(!IS_ADMIN_SAL)return;
+  const nume=document.getElementById('numeAngajat').value.trim();
+  if(!nume)return;
+  const sel=document.getElementById('lunaFisa');
+  const key=lunaTouched?parseInt(sel.value,10):EMXLuni.currentKey();
+  const y=Math.floor(key/12), luna=(key%12)+1;
+  const norma=normaLuna(key);
+  try{
+    const metaByCat=await loadAllDocsMeta();
+    const docs=[];
+    CATS_LIST.forEach(cat=>(metaByCat[cat]||[]).forEach(d=>{if(EMXLuni.info(d).key===key)docs.push({cat,doc:d})}));
+    let best=null;
+    for(const {cat,doc} of docs){
+      const data=await ghFetchRaw(DATA_DIR+'/'+cat+'/'+doc.id+'.json');
+      if(!data||!data.rows)continue;
+      const {candidates}=parseGrafic(rowsToLines(data.rows));
+      const matches=dedupeCandidates(findMatches(candidates,nume));
+      matches.forEach(c=>{c.sourceFile=doc.filename;c._cat=cat;if(!best||hmToDec(c.serv)>hmToDec(best.serv))best=c});
+    }
+    if(!best){setStatus('Nu am găsit „'+nume+'” în fișele din '+EMXLuni.labelOf(key)+'.','err');return}
+    const role=best._cat==='mecanici'?'mecanici':'sefi';
+    aplicaRolSalariu(role);
+    aplicaCandidat(best,norma);
+  }catch(e){setStatus('Eroare la preluare: '+e.message,'err')}
+}
+
 document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') fillLuni(); });
-(async function(){ try{ const meta = await loadAllDocsMeta(); lunaDocs = []; CATS_LIST.forEach(c => (meta[c]||[]).forEach(d => lunaDocs.push(d))); }catch(e){} fillLuni(); aplicaNormaLuna(); autoNumeSalariu(); preiaDinPontaj(); })();
+(async function(){ try{ const meta = await loadAllDocsMeta(); lunaDocs = []; CATS_LIST.forEach(c => (meta[c]||[]).forEach(d => lunaDocs.push(d))); }catch(e){} fillLuni(); aplicaNormaLuna(); autoNumeSalariu(); preiaDinPontaj(); incarcaSalariiRoluri();
+  const na=document.getElementById('numeAngajat');
+  if(na&&IS_ADMIN_SAL)na.addEventListener('input',function(){clearTimeout(numeTimer);numeTimer=setTimeout(adminPreiaPersoana,700)});
+})();
 
 // Pornire
 incarca();
