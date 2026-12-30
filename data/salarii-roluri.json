@@ -1,0 +1,17 @@
+{
+  "mecanici": {
+    "salariu": 10000,
+    "bon": 35,
+    "avans": 3200
+  },
+  "sefi": {
+    "salariu": 7000,
+    "bon": 35,
+    "avans": 2100
+  },
+  "vanzatori": {
+    "salariu": 6500,
+    "bon": 0,
+    "avans": 0
+  }
+}
