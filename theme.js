@@ -695,47 +695,68 @@ function turnusDefs(set){
   });
   return defs.sort((a,b) => b.fl.length - a.fl.length);
 }
-// Potrivește trenurile din fiecare zi cu turnusurile (aceeași logică ca "Preia din fișă" din Pontaj)
+// Potrivește trenurile din fiecare zi cu turnusurile (aceeași logică ca "Preia din fișă" din Pontaj):
+// trenurile se iau în ordine, ziua de start conține primul tren, planuri tolerante la sfârșit de lună.
 function solveTurnusuri(cells, n, defs){
-  const rem = []; for(let d=1; d<=n; d++) rem[d] = cells[d].slice();
-  const res = [], unid = []; let nodes = 0, best = null;
-  function plans(d, t, cb){
+  function plans(rem, d, t, loose, cb){
     let stop = false;
     (function go(o, left, used){
       if(stop) return;
-      if(!left.length){ if(cb(used)) stop = true; return; }
-      if(o >= t.zl) return; const day = d + o; if(day > n) return;
-      const c = rem[day], m = c.length;
-      for(let mask=(1<<m)-1; mask>=1 && !stop; mask--){
-        const lf = left.slice(), take = []; let ok = true;
-        for(let i=0; i<m && ok; i++) if(mask>>i & 1){
-          const j = lf.findIndex(f => t.fl[f] === c[i].c);
-          if(j < 0) ok = false; else { take.push({ i, f: lf[j], oi: c[i].oi }); lf.splice(j, 1); }
+      if(!left.length){ if(cb(used, false)) stop = true; return; }
+      if(loose && used.length){
+        const startHasFirst = used[0].take.some(x => x.f === 0);
+        if(startHasFirst){
+          if(left.every(f => /^2\d{5}$/.test(t.fl[f]))){ if(cb(used, true)) stop = true; return; }
+          if(d + o - 1 >= n && used[0].day >= n - 1){ if(cb(used, 2)) stop = true; return; }
+          if(o < t.zl + 1 && (d + o > n || !rem[d + o].length)){ if(cb(used, true)) stop = true; return; }
+          if(o === t.zl && left.length <= 2 && !(rem[d + o] && left.some(f => rem[d + o].some(c => c.c === t.fl[f])))){ if(cb(used, true)) stop = true; return; }
         }
-        if(ok) go(o+1, lf, used.concat([{ day, take }]));
       }
+      if(o >= t.zl + 1) return; const day = d + o; if(day > n) return;
+      const c = rem[day];
+      if(o === 0 && !c.some(x => x.c === t.fl[0]) && !(day >= n - 1 && t.fl.some(f => c.some(x => x.c === f)))) return;
+      const pref = [], cUsed = new Set(); let skipped = 0;
+      for(let xi = 0; xi < left.length; xi++){
+        const f = left[xi], ix = c.findIndex((x, i) => x.c === t.fl[f] && !cUsed.has(i));
+        if(ix < 0){ if(o === 0 && day >= n - 1 && !pref.length){ skipped++; continue; } break; }
+        cUsed.add(ix); pref.push({ i: ix, f: f, oi: c[ix].oi });
+      }
+      for(let takeN = pref.length; takeN >= 1; takeN--){
+        const lf = left.slice(skipped + takeN);
+        go(o + 1, lf, used.concat([{ day: day, take: pref.slice(0, takeN) }]));
+        if(stop) return;
+      }
+      if(o > 0 && o < t.zl) go(o + 1, left, used);
     })(0, t.fl.map((_, i) => i), []);
     return stop;
   }
-  function dfs(d, sk){
-    if(++nodes > 80000 || (best && sk >= best.sk)) return false;
-    while(d <= n && !rem[d].length) d++;
-    if(d > n){ best = { sk, res: res.slice(), unid: unid.slice() }; return sk === 0; }
-    for(const t of defs){
-      const f = plans(d, t, used => {
-        const saved = used.map(u => [u.day, rem[u.day]]);
-        used.forEach(u => { const ti = u.take.map(x => x.i); rem[u.day] = rem[u.day].filter((_, i) => !ti.includes(i)); });
-        res.push({ d, k: t.k, used });
-        if(dfs(d, sk)) return true;
-        res.pop(); saved.forEach(x => rem[x[0]] = x[1]); return false;
-      });
-      if(f) return true;
+  function run(loose){
+    const rem = []; for(let d = 1; d <= n; d++) rem[d] = cells[d].slice();
+    const res = [], unid = []; let nodes = 0, best = null;
+    function dfs(d, sk){
+      if(++nodes > 80000 || (best && sk >= best.sk)) return false;
+      while(d <= n && !rem[d].length) d++;
+      if(d > n){ if(!best || sk < best.sk) best = { sk: sk, res: res.slice(), unid: unid.slice() }; return sk === 0; }
+      for(const lz of (loose ? [false, true] : [false])) for(const t of defs){
+        const f = plans(rem, d, t, lz, (used, lo) => {
+          const saved = used.map(u => [u.day, rem[u.day]]);
+          used.forEach(u => { const ti = u.take.map(x => x.i); rem[u.day] = rem[u.day].filter((_, i) => !ti.includes(i)); });
+          res.push({ d: d, k: t.k, used: used });
+          if(dfs(d, sk + (lo === 2 ? 0 : lo ? 5 : 0))) return true;
+          res.pop(); saved.forEach(x => rem[x[0]] = x[1]); return false;
+        });
+        if(f) return true;
+      }
+      const sv = rem[d]; unid.push(d); rem[d] = [];
+      const r = dfs(d, sk + sv.length); unid.pop(); rem[d] = sv; return r;
     }
-    const sv = rem[d]; unid.push(d); rem[d] = [];
-    const r = dfs(d, sk + sv.length); unid.pop(); rem[d] = sv; return r;
+    dfs(1, 0);
+    return best || { res: [], unid: [] };
   }
-  dfs(1, 0);
-  return best || { res: [], unid: [] };
+  const strict = run(false);
+  if(!strict.unid.length) return strict;
+  const lax = run(true);
+  return (lax.unid.length < strict.unid.length || lax.res.length > strict.res.length) ? lax : strict;
 }
 // ann[zi][indexul tokenului în dayCodes] = { k: turnus, prez?, rem? }
 
@@ -849,8 +870,10 @@ function dayRangeLabelA(block, day, code, oi, A){
      București + Brașov) -> încearcă toate seturile rolului și îl ia pe cel care se potrivește cel mai bine persoanei. */
   function pickAnn(rk, sets, filename, block){
     var loc = fileLoc(filename), keys;
-    if (loc) keys = [nrmL(loc) === 'bucuresti' ? rk : rk + '|' + loc];
-    else keys = Object.keys(sets).filter(function(k){ return k === rk || k.indexOf(rk + '|') === 0; }).sort(function(a, b){ return a === rk ? -1 : b === rk ? 1 : a < b ? -1 : 1; });
+    // Fișa „... bucuresti.pdf” conține și oameni de la Brașov: încercăm întâi punctul din nume,
+    // dar dacă alt set al rolului se potrivește mult mai bine persoanei, îl luăm pe acela.
+    keys = Object.keys(sets).filter(function(k){ return k === rk || k.indexOf(rk + '|') === 0; }).sort(function(a, b){ return a === rk ? -1 : b === rk ? 1 : a < b ? -1 : 1; });
+    if (loc) { var pref = nrmL(loc) === 'bucuresti' ? rk : rk + '|' + loc; keys.sort(function(a, b){ return a === pref ? -1 : b === pref ? 1 : 0; }); }
     var best = null, bs = -1;
     keys.forEach(function(k){
       if (!sets[k] || !Object.keys(sets[k]).length) return;
