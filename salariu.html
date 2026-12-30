@@ -985,35 +985,109 @@ async function salveazaAdminSalarii(){
     st.className='extract-status show ok';st.textContent='✓ Salvat. Valorile se aplică automat după rolul fiecăruia.';
   }catch(e){st.className='extract-status show err';st.textContent='Nu s-a putut salva: '+e.message}
 }
-// Admin: numele schimbat -> orele + salariul persoanei respective, din fișa lunii
-let numeTimer=null;
+// Admin: numele schimbat -> orele calculate ca în pontaj (din turnusuri), nu totalurile din fișa de lucru
+let numeTimer=null, sharedTurnusuri=null;
+function normS2(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
+function rowsToText2(rows){return rows.map(r=>r.items.map(i=>i.str).join(' ')).join('\n')}
 async function adminPreiaPersoana(){
   if(!IS_ADMIN_SAL)return;
   const nume=document.getElementById('numeAngajat').value.trim();
   if(!nume)return;
   const sel=document.getElementById('lunaFisa');
   const key=lunaTouched?parseInt(sel.value,10):EMXLuni.currentKey();
-  const y=Math.floor(key/12), luna=(key%12)+1;
+  const y=Math.floor(key/12), luna=(key%12)+1, m=luna-1;
   const norma=normaLuna(key);
   try{
+    if(!sharedTurnusuri){const sh=await ghFetchRaw('data/turnusuri-partajate.json');sharedTurnusuri=(sh&&sh.TNS)||{}}
     const metaByCat=await loadAllDocsMeta();
     const docs=[];
     CATS_LIST.forEach(cat=>(metaByCat[cat]||[]).forEach(d=>{if(EMXLuni.info(d).key===key)docs.push({cat,doc:d})}));
+    // motorul de pontaj (splitBlocksStructured + solveCells) din theme.js, ca la preluarea automată
+    window.rowsToText=rowsToText2;
+    window.trainsOf=a=>(a||[]).filter(t=>/^\d{3,6}(\/\d+)?$/.test(t));
+    window.flatOf=t=>String(t.note||'').split(/[\s\/]+/).filter(x=>/^\d/.test(x));
+    window.p2m=s=>{if(!s||typeof s!=='string')return -1;const r=s.trim().match(/^(\d{1,3})[:\.](\d{2})$/);return r?+r[1]*60+ +r[2]:-1};
+    window.calcTurnusAuto=sg=>{let cur=0,end=0;(sg||[]).forEach(g=>{const a=window.p2m(g.prez),b=window.p2m(g.iesire);if(a<0||b<0)return;let st=a;while(st<cur)st+=1440;let en=b;while(en<=st)en+=1440;cur=en;end=en});return{zile:Math.max(1,Math.ceil(end/1440))}};
+    const themeTxt=await (await fetch('theme.js?v=31')).text();
+    const fi=themeTxt.indexOf('var FIS = '), fj=themeTxt.indexOf('";',fi);
+    const fisCode=JSON.parse(themeTxt.slice(fi+10,fj+1));
+    const cut=fisCode.indexOf('function importBlock');
+    (0,eval)(fisCode.slice(0,cut));
+    const toks=s=>normS2(s).replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean);
+    const mt=toks(nume);
     let best=null;
     for(const {cat,doc} of docs){
       const data=await ghFetchRaw(DATA_DIR+'/'+cat+'/'+doc.id+'.json');
       if(!data||!data.rows)continue;
-      const {candidates}=parseGrafic(rowsToLines(data.rows));
-      const matches=dedupeCandidates(findMatches(candidates,nume));
-      matches.forEach(c=>{c.sourceFile=doc.filename;c._cat=cat;if(!best||hmToDec(c.serv)>hmToDec(best.serv))best=c});
+      splitBlocksStructured(data.rows).forEach(b=>{
+        const bt=toks(b.name);
+        const inter=mt.filter(w=>bt.includes(w)).length;
+        if(inter<Math.min(2,mt.length,bt.length))return;
+        const role=/sef/i.test(normS2(b.role))?'sefi':/bilete/i.test(normS2(b.role))?'vanzatori':/mecanic/i.test(normS2(b.role))?'mecanici':(cat==='mecanici'?'mecanici':null);
+        const roles=role?[role]:['sefi','vanzatori','mecanici'];
+        roles.forEach(rr=>{
+          Object.keys(sharedTurnusuri).filter(k=>k===rr||k.startsWith(rr+'|')).forEach(k=>{
+            window.TN=sharedTurnusuri[k];
+            const n=new Date(y,luna,0).getDate(),cells={};
+            for(let d=1;d<=n;d++)cells[d]=window.trainsOf(b.dayCodes[d]);
+            let sol;try{sol=solveCells(cells,n)}catch(e){return}
+            if(!best||sol.res.length>best.sol.res.length)best={b,doc,cat,role:rr,set:sharedTurnusuri[k],sol};
+          });
+        });
+      });
     }
     if(!best){setStatus('Nu am găsit „'+nume+'” în fișele din '+EMXLuni.labelOf(key)+'.','err');return}
-    const role=best._cat==='mecanici'?'mecanici':'sefi';
-    aplicaRolSalariu(role);
-    aplicaCandidat(best,norma);
+    // totaluri ca în pontaj: segmentele turnusurilor, împărțite la miezul nopții
+    const set=best.set, acc={};
+    const A=(mm,dd)=>{const kk=mm+'-'+dd;return acc[kk]||(acc[kk]={m:mm,d:dd,ol:0,oo:0,on:0,of:0})};
+    const FH={'1-1':1,'1-2':1,'1-6':1,'1-7':1,'1-24':1,'5-1':1,'6-1':1,'8-15':1,'11-30':1,'12-1':1,'12-25':1,'12-26':1};
+    const aa=y%4,bb=y%7,cc=y%19,dd2=(19*cc+15)%30,ee=(2*aa+4*bb-dd2+34)%7;
+    const em=Math.floor((dd2+ee+114)/31),ed=((dd2+ee+114)%31)+1;
+    const easter=new Date(y,em-1,ed+13), hol={...FH};
+    const addH=nn=>{const t=new Date(easter);t.setDate(t.getDate()+nn);hol[(t.getMonth()+1)+'-'+t.getDate()]=1};
+    addH(-2);addH(0);addH(1);addH(49);addH(50);
+    function addInt(mm,dd,a,b,kind){
+      while(a<b){
+        const off=Math.floor(a/1440),end=Math.min(b,(off+1)*1440);
+        const dt=new Date(y,mm,dd+off);
+        const x=A(dt.getMonth(),dt.getDate()),len=end-a;
+        if(kind==='w'){let nn=0;for(let t=a;t<end;t++){const r=((t%1440)+1440)%1440;if(r>=1320||r<360)nn++}
+          x.ol+=len;x.on+=nn;const w=dt.getDay();if(w===0||w===6||hol[(dt.getMonth()+1)+'-'+dt.getDate()])x.of+=len;
+        }else x.oo+=len;
+        a=end;
+      }
+    }
+    best.sol.res.forEach(r=>{
+      const t=set[r.k];if(!t)return;let cur=0,prevEnd=null;
+      (t.segmente||[]).forEach(sg=>{
+        const sM=window.p2m(sg.prez),eM=window.p2m(sg.iesire);if(sM<0||eM<0)return;
+        let st=sM;while(st<cur)st+=1440;let en=eM;while(en<=st)en+=1440;
+        if(prevEnd!==null&&st>prevEnd)addInt(m,r.d,prevEnd,st,'r');
+        addInt(m,r.d,st,en,'w');prevEnd=en;cur=en;
+      });
+    });
+    let tL=0,tN=0,tF=0,tO=0,zile=0,coZile=0;
+    Object.values(acc).filter(x=>x.m===m).forEach(x=>{tL+=x.ol;tN+=x.on;tF+=x.of;tO+=x.oo;if(x.ol>0)zile++});
+    const nDays=new Date(y,luna,0).getDate();
+    for(let d=1;d<=nDays;d++){const codes=(best.b.dayCodes[d]||[]).map(t=>String(t).toUpperCase());if(codes.includes('CO'))coZile++}
+    const oreCO=coZile*8;
+    const supl=Math.max(0,Math.round((tL/60+oreCO-norma)*100)/100);
+    const r2=x=>Math.round(x/60*100)/100;
+    aplicaRolSalariu(best.role);
+    document.getElementById('normaOre').value=norma;
+    document.getElementById('oreCO').value=oreCO;
+    document.getElementById('oreSuplI').value=supl;
+    document.getElementById('oreFestive').value=r2(tF);
+    document.getElementById('oreNoapte').value=r2(tN);
+    document.getElementById('oreCapSectie').value=r2(tO);
+    onChange();
+    const hm=x=>Math.floor(x/60)+':'+String(x%60).padStart(2,'0');
+    setStatus('<span class="hl">✓ Preluat: '+best.b.name+'</span> &nbsp;|&nbsp; din <span class="hl">'+best.doc.filename+'</span><br>'+
+      'Ore lucrate: '+hm(tL)+' ('+zile+' zile) &nbsp;|&nbsp; Normă: '+norma+' h &nbsp;|&nbsp; Supl.: '+supl+' h<br>'+
+      'Festive: '+hm(tF)+' &nbsp;|&nbsp; Noapte: '+hm(tN)+' &nbsp;|&nbsp; CO: '+coZile+' zile ('+oreCO+' h)<br>'+
+      'Cap secție (dormitor) = odihna totală: '+hm(tO)+'.','ok');
   }catch(e){setStatus('Eroare la preluare: '+e.message,'err')}
 }
-
 document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') fillLuni(); });
 (async function(){ try{ const meta = await loadAllDocsMeta(); lunaDocs = []; CATS_LIST.forEach(c => (meta[c]||[]).forEach(d => lunaDocs.push(d))); }catch(e){} fillLuni(); aplicaNormaLuna(); autoNumeSalariu(); preiaDinPontaj(); incarcaSalariiRoluri();
   const na=document.getElementById('numeAngajat');
