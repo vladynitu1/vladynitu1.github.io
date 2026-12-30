@@ -914,7 +914,7 @@ function preiaDinPontaj(){
   return true;
 }
 
-document.getElementById('lunaFisa').addEventListener('change', function(){ lunaTouched = true; aplicaNormaLuna(); preiaDinPontaj(); });
+document.getElementById('lunaFisa').addEventListener('change', function(){ lunaTouched = true; aplicaNormaLuna(); if(!preiaDinPontaj()&&!IS_ADMIN_SAL){const nm0=document.getElementById('numeAngajat').value.trim(); if(nm0)preiaPersoana(nm0,true)} });
 // AUTO: numele de la intrare + preluare singură la deschidere
 function autoNumeSalariu(){
   try{
@@ -989,9 +989,8 @@ async function salveazaAdminSalarii(){
 let numeTimer=null, sharedTurnusuri=null;
 function normS2(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
 function rowsToText2(rows){return rows.map(r=>r.items.map(i=>i.str).join(' ')).join('\n')}
-async function adminPreiaPersoana(){
-  if(!IS_ADMIN_SAL)return;
-  const nume=document.getElementById('numeAngajat').value.trim();
+async function preiaPersoana(numeOverride,silent){
+  const nume=(numeOverride||document.getElementById('numeAngajat').value||'').trim();
   if(!nume)return;
   const sel=document.getElementById('lunaFisa');
   const key=lunaTouched?parseInt(sel.value,10):EMXLuni.currentKey();
@@ -1036,7 +1035,7 @@ async function adminPreiaPersoana(){
         });
       });
     }
-    if(!best){setStatus('Nu am găsit „'+nume+'” în fișele din '+EMXLuni.labelOf(key)+'.','err');return}
+    if(!best){if(!silent)setStatus('Nu am găsit „'+nume+'” în fișele din '+EMXLuni.labelOf(key)+'.','err');return false}
     // totaluri ca în pontaj: segmentele turnusurilor, împărțite la miezul nopții
     const set=best.set, acc={};
     const A=(mm,dd)=>{const kk=mm+'-'+dd;return acc[kk]||(acc[kk]={m:mm,d:dd,ol:0,oo:0,on:0,of:0})};
@@ -1086,12 +1085,13 @@ async function adminPreiaPersoana(){
       'Ore lucrate: '+hm(tL)+' ('+zile+' zile) &nbsp;|&nbsp; Normă: '+norma+' h &nbsp;|&nbsp; Supl.: '+supl+' h<br>'+
       'Festive: '+hm(tF)+' &nbsp;|&nbsp; Noapte: '+hm(tN)+' &nbsp;|&nbsp; CO: '+coZile+' zile ('+oreCO+' h)<br>'+
       'Cap secție (dormitor) = odihna totală: '+hm(tO)+'.','ok');
-  }catch(e){setStatus('Eroare la preluare: '+e.message,'err')}
+  return true;
+  }catch(e){if(!silent)setStatus('Eroare la preluare: '+e.message,'err');return false}
 }
 document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') fillLuni(); });
-(async function(){ try{ const meta = await loadAllDocsMeta(); lunaDocs = []; CATS_LIST.forEach(c => (meta[c]||[]).forEach(d => lunaDocs.push(d))); }catch(e){} fillLuni(); aplicaNormaLuna(); autoNumeSalariu(); preiaDinPontaj(); incarcaSalariiRoluri();
+(async function(){ try{ const meta = await loadAllDocsMeta(); lunaDocs = []; CATS_LIST.forEach(c => (meta[c]||[]).forEach(d => lunaDocs.push(d))); }catch(e){} fillLuni(); aplicaNormaLuna(); autoNumeSalariu(); if(!preiaDinPontaj()){const nm0=document.getElementById('numeAngajat').value.trim(); if(nm0&&!IS_ADMIN_SAL){setStatus('Se preiau orele din fișă pentru '+nm0+'…','ok'); preiaPersoana(nm0,true).then(ok=>{if(!ok)preiaDinPontaj()})}} incarcaSalariiRoluri();
   const na=document.getElementById('numeAngajat');
-  if(na&&IS_ADMIN_SAL)na.addEventListener('input',function(){clearTimeout(numeTimer);numeTimer=setTimeout(adminPreiaPersoana,700)});
+  if(na&&IS_ADMIN_SAL)na.addEventListener('input',function(){clearTimeout(numeTimer);numeTimer=setTimeout(()=>preiaPersoana(),700)});
 })();
 
 // Pornire
