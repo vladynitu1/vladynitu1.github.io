@@ -195,6 +195,7 @@ input[type="text"]:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc2
   </div>
 
   <!-- ADMIN: valori pe rol (doar cu token) -->
+  <button class="btn-extract" id="adminBtn" style="display:none" onclick="toggleAdminCard()">⚙ Admin — salarii pe rol</button>
   <div class="card" id="adminCard" style="display:none">
     <div class="card-title"><span class="dot dot-red"></span> Admin — salarii pe rol</div>
     <div class="grid">
@@ -943,7 +944,7 @@ function aplicaRolSalariu(role){
 async function incarcaSalariiRoluri(){
   try{ const d=await ghFetchRaw('data/salarii-roluri.json'); if(d&&typeof d==='object')salariiRoluri=d; }catch(e){}
   if(IS_ADMIN_SAL){
-    const card=document.getElementById('adminCard'); if(card)card.style.display='';
+    const btn=document.getElementById('adminBtn'); if(btn)btn.style.display='block';
     const set=(id,val)=>{const el=document.getElementById(id); if(el&&val)el.value=val};
     const s=salariiRoluri||{};
     set('admMecSal',s.mecanici&&s.mecanici.salariu); set('admMecBon',s.mecanici&&s.mecanici.bon); set('admMecAv',s.mecanici&&s.mecanici.avans);
@@ -953,6 +954,10 @@ async function incarcaSalariiRoluri(){
     const nf=document.getElementById('numeField'); if(nf)nf.style.display='none';
   }
   aplicaRolSalariu(rolDinPontaj());
+}
+function toggleAdminCard(){
+  const card=document.getElementById('adminCard');
+  if(card)card.style.display=card.style.display==='none'?'':'none';
 }
 async function salveazaAdminSalarii(){
   const st=document.getElementById('adminStatus');
