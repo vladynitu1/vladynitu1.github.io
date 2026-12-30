@@ -914,7 +914,7 @@ function preiaDinPontaj(){
   return true;
 }
 
-document.getElementById('lunaFisa').addEventListener('change', function(){ lunaTouched = true; aplicaNormaLuna(); if(!preiaDinPontaj()&&!IS_ADMIN_SAL){const nm0=document.getElementById('numeAngajat').value.trim(); if(nm0)preiaPersoana(nm0,true)} });
+document.getElementById('lunaFisa').addEventListener('change', function(){ lunaTouched = true; aplicaNormaLuna(); if(!preiaDinPontaj()&&!IS_ADMIN_SAL)umplePontaj(); });
 // AUTO: numele de la intrare + preluare singură la deschidere
 function autoNumeSalariu(){
   try{
@@ -1088,8 +1088,23 @@ async function preiaPersoana(numeOverride,silent){
   return true;
   }catch(e){if(!silent)setStatus('Eroare la preluare: '+e.message,'err');return false}
 }
+// Vizitator nou: pontajul se umple singur (pagina de pontaj rulează ascuns o dată), apoi orele vin din pontaj
+let pontajUmplut=false;
+function umplePontaj(){
+  if(pontajUmplut)return; pontajUmplut=true;
+  setStatus('Se pregătește fișa de pontaj…','ok');
+  const fr=document.createElement('iframe');
+  fr.style.cssText='position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;border:0';
+  fr.src='fisapontaj.html';
+  document.body.appendChild(fr);
+  let tries=0;
+  const iv=setInterval(()=>{
+    tries++;
+    if(preiaDinPontaj()||tries>40){clearInterval(iv);fr.remove();if(tries>40)preiaDinPontaj()}
+  },500);
+}
 document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') fillLuni(); });
-(async function(){ try{ const meta = await loadAllDocsMeta(); lunaDocs = []; CATS_LIST.forEach(c => (meta[c]||[]).forEach(d => lunaDocs.push(d))); }catch(e){} fillLuni(); aplicaNormaLuna(); autoNumeSalariu(); if(!preiaDinPontaj()){const nm0=document.getElementById('numeAngajat').value.trim(); if(nm0&&!IS_ADMIN_SAL){setStatus('Se preiau orele din fișă pentru '+nm0+'…','ok'); preiaPersoana(nm0,true).then(ok=>{if(!ok)preiaDinPontaj()})}} incarcaSalariiRoluri();
+(async function(){ try{ const meta = await loadAllDocsMeta(); lunaDocs = []; CATS_LIST.forEach(c => (meta[c]||[]).forEach(d => lunaDocs.push(d))); }catch(e){} fillLuni(); aplicaNormaLuna(); autoNumeSalariu(); if(!preiaDinPontaj()&&!IS_ADMIN_SAL)umplePontaj(); incarcaSalariiRoluri();
   const na=document.getElementById('numeAngajat');
   if(na&&IS_ADMIN_SAL)na.addEventListener('input',function(){clearTimeout(numeTimer);numeTimer=setTimeout(()=>preiaPersoana(),700)});
 })();
