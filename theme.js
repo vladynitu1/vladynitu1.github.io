@@ -1063,7 +1063,7 @@ function dayRangeLabelA(block, day, code, oi, A){
       var night = opH !== null && (opH < 3 || (tm.os && tm.os < tm.op));
       if (night) {
         var pv = prevIso(iso), rp = ramaOf(x, pv);
-        if (rp && (opH < 3 || !r)) { r = rp; useIso = pv; }
+        if (rp) { r = rp; useIso = pv; } /* tren de noapte afisat pe ziua sosirii: rama e din ziua plecarii */
       }
       return r ? ' <span data-rama="' + esc(r) + '" data-iso="' + esc(useIso) + '" title="Programul ramei ' + esc(r) + '" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;color:var(--acc,#ff1f3d);font-weight:700">(' + esc(r) + ')</span>' : '';
     }).join('');
