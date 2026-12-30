@@ -868,9 +868,8 @@ function dayRangeLabelA(block, day, code, oi, A){
   function annScore(A){ var c = 0; if (A && A.ann) Object.keys(A.ann).forEach(function(d){ c += Object.keys(A.ann[d] || {}).length; }); return c; }
   /* Fișa are punctul în nume („… cluj.pdf”) -> doar setul acelui punct. Fără punct în nume (ex. „Decembrie”, comună
      București + Brașov) -> încearcă toate seturile rolului și îl ia pe cel care se potrivește cel mai bine persoanei. */
-  /* Valabilitate turnusuri: orele vechi (decembrie 2026) vs cele noi din 01.01.2027 */
-var TN_VALABIL={'mecanici':{'1':[['16:20','23:30'],['04:05','12:30']],'2':[['18:15','22:15'],['03:40','08:55'],['12:15','18:45']],'3':[['13:45','19:50'],['00:15','05:45']],'4':[['07:45','14:00'],['23:15','05:15']],'5':[['19:30','04:20'],['08:40','16:25']]},'mecanici|Brașov':{'1':[['07:00','16:04']],'2':[['19:50','21:00'],['21:00','06:00'],['06:00','07:00']],'3':[['06:50','13:15']],'4':[['16:05','19:35'],['05:15','09:00']],'5':[['09:45','15:30'],['19:30','23:30']],'6':[['21:00','00:30'],['04:45','08:10']],'7':[['11:30','20:10'],['23:30','04:15']],'8':[['03:35','10:50'],['17:20','01:00']],'9':[['03:05','08:00'],['15:15','18:12']]}};
-function setVechi(key, set, year){ if(year>2026) return set; var v=TN_VALABIL[key]; if(!v||!set) return set; var o={}; Object.keys(set).forEach(function(k){ o[k]=Object.assign({},set[k]); if(v[k]) o[k].segmente=v[k].map(function(x){return{prez:x[0],iesire:x[1]}}); }); return o; }
+  /* Valabilitate turnusuri: setul poate avea valabilDeLa + vechi (orele dinainte de data aceea) */
+function setVechi(key, set, year){ if(!set||!set.valabilDeLa||!set.vechi) return set; var vy=+String(set.valabilDeLa).split('-')[0]; if(year>=vy) return set; var o={}; Object.keys(set).forEach(function(k){ o[k]=Object.assign({},set[k]); var v=set.vechi[k]; if(v) o[k].segmente=v.map(function(x){return{prez:x[0],iesire:x[1]}}); }); return o; }
 function pickAnn(rk, sets, filename, block, year){
     var loc = fileLoc(filename), keys;
     // Fișa „... bucuresti.pdf” conține și oameni de la Brașov: încercăm întâi punctul din nume,

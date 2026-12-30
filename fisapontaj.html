@@ -465,9 +465,9 @@ function load(){
 window.addEventListener('storage',e=>{if(e.key==='emx_gh_token')location.reload()});
 
 // ══ RECALCUL: împarte orele la 00:00, suportă T4+T5 ══
-// Valabilitate turnusuri: orele vechi (decembrie 2026) vs cele noi din 01.01.2027
-const TN_VALABIL={'mecanici':{'1':[['16:20','23:30'],['04:05','12:30']],'2':[['18:15','22:15'],['03:40','08:55'],['12:15','18:45']],'3':[['13:45','19:50'],['00:15','05:45']],'4':[['07:45','14:00'],['23:15','05:15']],'5':[['19:30','04:20'],['08:40','16:25']]},'mecanici|Brașov':{'1':[['07:00','16:04']],'2':[['19:50','21:00'],['21:00','06:00'],['06:00','07:00']],'3':[['06:50','13:15']],'4':[['16:05','19:35'],['05:15','09:00']],'5':[['09:45','15:30'],['19:30','23:30']],'6':[['21:00','00:30'],['04:45','08:10']],'7':[['11:30','20:10'],['23:30','04:15']],'8':[['03:35','10:50'],['17:20','01:00']],'9':[['03:05','08:00'],['15:15','18:12']]}};
-function tnVechi(scope,num,y,m){if(y>2026||(y===2026&&m>11))return null;const s=TN_VALABIL[scope];return s&&s[num]?s[num].map(x=>({prez:x[0],iesire:x[1]})):null}
+// Valabilitate turnusuri: fiecare set poate avea data intrarii (valabilDeLa) + orele vechi (vechi);
+// inainte de data aceea se folosesc orele vechi, de la data aceea orele curente.
+function tnVechi(scope,num,y,m){const set=(typeof TNS!=='undefined'&&TNS[scope])||(typeof SHAREDS!=='undefined'&&SHAREDS[scope])||null;if(!set||!set.valabilDeLa||!set.vechi)return null;const p=String(set.valabilDeLa).split('-');const vy=+p[0],vm=+p[1]-1;if(y>vy||(y===vy&&m>=vm))return null;const v=set.vechi[num];return v?v.map(x=>({prez:x[0],iesire:x[1]})):null}
 function snapOf(nums,ym){const o={};nums.forEach(n=>{o[n]=JSON.parse(JSON.stringify(TN[n]));const v=ym?tnVechi(SK(),n,ym[0],ym[1]):null;if(v)o[n].segmente=v});return o}
 function parseSrc(val,snap){
   const parts=String(val).toUpperCase().split(/[+,;\s]+/).filter(Boolean);
@@ -799,6 +799,7 @@ function convNote(k){
 }
 
 // ── EDITOR TURNUS ──
+function setValabil(v){if(v){if(!TN.vechi){TN.vechi={};Object.keys(TN).forEach(k=>{if(TN[k]&&TN[k].segmente)TN.vechi[k]=TN[k].segmente.map(x=>[x.prez,x.iesire])})}TN.valabilDeLa=v}else{delete TN.valabilDeLa}save();renderEditorList()}
 function openEditor(){renderEditorList();document.getElementById('editorOverlay').classList.add('open')}
 function closeEditor(){document.getElementById('editorOverlay').classList.remove('open');save();renderTags();renderTabs();renderTable()}
 let newSegs=[];
@@ -861,6 +862,9 @@ function renderEditorList(){
       const b=document.createElement('button');b.className='btn btn-s btn-sm';b.style.marginLeft='6px';b.textContent='Copiază aici';b.onclick=()=>copyTnFrom(s.value);c.appendChild(b);
       w.insertBefore(c,w.firstChild);
     } }
+  { const dv=document.createElement('div');dv.className='calc-note';dv.style.cssText='margin-bottom:10px';
+      dv.innerHTML='📅 Turnusurile astea sunt valabile de la: <input type="date" class="fld" style="width:auto" value="'+(TN.valabilDeLa||'')+'" onchange="setValabil(this.value)"> <span style="color:var(--txtm)">(gol = valabile mereu; înainte de data asta se folosesc orele vechi salvate)</span>';
+      w.appendChild(dv); }
   Object.keys(TN).sort(keyCmp).forEach(k=>{
     const t=TN[k],div=document.createElement('div');div.className='tn-item';div.id='tni_'+k;
     let h=`<div class="tn-item-hdr"><span class="tn-num">${lbl(k)}</span><span style="font-size:.68rem;color:var(--txtm);flex:1">${t.note||''}</span><button class="btn btn-r btn-sm" onclick="delTN('${k}')">✕ Șterge</button></div>`;
@@ -1078,7 +1082,7 @@ function splitBlocksStructured(rows){
 
 const SITE={o:'vladynitu1',r:'vladynitu1.github.io',b:'main'};
 const SHARED_PATH='data/turnusuri-partajate.json';
-function cleanTNS(){const o={};TNS[SK()]=TN;Object.keys(ROLES).forEach(r=>{o[r]={}});Object.keys(TNS).forEach(r=>{const set=TNS[r]||{};if(r.includes('|')&&!Object.keys(set).length)return;o[r]=o[r]||{};Object.keys(set).forEach(k=>{o[r][k]={segmente:set[k].segmente,note:set[k].note||'',trene:set[k].trene||[]};['navS','navE'].forEach(f=>{const v=set[k][f];if(v&&((v.n||'').trim()||(v.o||'').trim()||(v.s||'').trim()))o[r][k][f]={n:(v.n||'').trim(),o:(v.o||'').trim(),s:(v.s||'').trim()}})})});return o}
+function cleanTNS(){const o={};TNS[SK()]=TN;Object.keys(ROLES).forEach(r=>{o[r]={}});Object.keys(TNS).forEach(r=>{const set=TNS[r]||{};if(set.valabilDeLa)o[r].valabilDeLa=set.valabilDeLa;if(set.vechi)o[r].vechi=set.vechi;if(r.includes('|')&&!Object.keys(set).length)return;o[r]=o[r]||{};Object.keys(set).forEach(k=>{o[r][k]={segmente:set[k].segmente,note:set[k].note||'',trene:set[k].trene||[]};['navS','navE'].forEach(f=>{const v=set[k][f];if(v&&((v.n||'').trim()||(v.o||'').trim()||(v.s||'').trim()))o[r][k][f]={n:(v.n||'').trim(),o:(v.o||'').trim(),s:(v.s||'').trim()}})})});return o}
 const anyTN=()=>Object.keys(TNS).some(r=>Object.keys(TNS[r]||{}).length);
 function schedulePublish(){
   if(!ghToken||!anyTN())return;
