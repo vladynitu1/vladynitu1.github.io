@@ -714,7 +714,7 @@ function aplicaCandidat(c, normaFallback){
   const totalCS75   = hmToDec(c.cs75);
   const totalFest   = hmToDec(c.festive);
   const oreCO        = c.coCount * 8;
-  const oreSupl       = Math.max(0, Math.round((totalServ - norma)*100)/100);
+  const oreSupl       = Math.max(0, Math.round((totalServ + oreCO - norma)*100)/100);
 
   document.getElementById('normaOre').value      = norma;
   document.getElementById('oreCO').value          = oreCO;
@@ -896,7 +896,8 @@ function preiaDinPontaj(){
   }
   const norma=normaLuna(key);
   const oreCO=t.coZile*8;
-  const supl=Math.max(0,Math.round((t.tL/60-norma)*100)/100);
+  // suplimentare = ore lucrate + CO - normă (Moise ian: 109 + 56 - 144 = 21)
+  const supl=Math.max(0,Math.round((t.tL/60+oreCO-norma)*100)/100);
   const r2=x=>Math.round(x/60*100)/100;
   document.getElementById('normaOre').value=norma;
   document.getElementById('oreCO').value=oreCO;
