@@ -982,8 +982,7 @@ function dayRangeLabelA(block, day, code, oi, A){
       var codes = o.block.dayCodes[day] || [];
       for (var i = 0; i < codes.length; i++) {
         var c = normTok(codes[i]);
-        var alt2 = /^2\d{5}$/.test(code) ? code.slice(1) : (/^\d{5}$/.test(String(code)) ? '2' + code : '');
-        if (c === code || c.split('/').indexOf(code) >= 0 || (alt2 && (c === alt2 || c.split('/').indexOf(alt2) >= 0))) {
+        if (c === code || c.split('/').indexOf(code) >= 0) {
           var a = A.ann[day][i]; if (!a) continue;
           var p = []; if (a.prez) p.push('Prezentare ' + a.prez); if (a.rem) p.push('Remizare ' + a.rem);
           if (p.length) return p.join(' · ');
@@ -1197,8 +1196,7 @@ function dayRangeLabelA(block, day, code, oi, A){
     var M = await loadMonth(dt.getFullYear() * 12 + dt.getMonth());
     var d = dt.getDate(), seen = {}, out = [], mine = findPerson(M.all, memberName()).hits.map(function(t){ return t.block.name; });
     M.all.forEach(function(o){
-      var alt = /^2\d{5}$/.test(code) ? code.slice(1) : (/^\d{5}$/.test(code) ? '2' + code : '');
-      var has = (o.block.dayCodes[d] || []).some(function(c){ c = normTok(c); var parts = c.split('/'); return c === code || parts.indexOf(code) >= 0 || (alt && (c === alt || parts.indexOf(alt) >= 0)); });
+      var has = (o.block.dayCodes[d] || []).some(function(c){ c = normTok(c); var parts = c.split('/'); return c === code || parts.indexOf(code) >= 0; });
       if (!has) return;
       var k = o.block.name + '|' + o.block.role; if (seen[k]) return; seen[k] = 1;
       out.push({ name:o.block.name, role:o.block.role, me:mine.indexOf(o.block.name) >= 0, o:o });

@@ -210,7 +210,7 @@
   .dl-files{display:flex; flex-wrap:wrap; gap:8px;}
   .dl-status{font-family:'Share Tech Mono',monospace; font-size:11px; color:var(--txtd); min-height:14px; margin-top:4px;}
 </style>
-<script src="theme.js?v=20"></script>
+<script src="theme.js?v=33"></script>
 <script src="sezon.js?v=5" defer></script>
 <script src="luni.js?v=1"></script>
 </head>
@@ -1122,7 +1122,7 @@ async function runCrossSearch(){
       const sets = await loadTurnusSets(docYear(d));
       [b].forEach(b=>{
         const codes = b.dayCodes[day] || [];
-        const oi = codes.findIndex(c => c.toLowerCase() === code || c.toLowerCase().includes(code));
+        const oi = codes.findIndex(c => { const cl = c.toLowerCase().replace(/\*+$/,''); return cl === code || cl.split('/').indexOf(code) >= 0; });
         if(oi >= 0){
           const hit = codes[oi];
           // Prezentare/Remizare din setul de turnusuri al rolului persoanei (mecanici / șefi tren / vânzători bilete separat)
@@ -1633,7 +1633,7 @@ window.EMXPersonDay = function(el){
   } catch(e) { return ''; }
 };
 </script>
-<script src="azi.js?v=18" defer></script>
+<script src="azi.js?v=19" defer></script>
 <script src="sticky.js?v=1" defer></script>
 <script src="nume-auto.js?v=3" defer></script>
 <script src="status.js?v=10" defer></script>
