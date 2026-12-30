@@ -465,7 +465,10 @@ function load(){
 window.addEventListener('storage',e=>{if(e.key==='emx_gh_token')location.reload()});
 
 // ══ RECALCUL: împarte orele la 00:00, suportă T4+T5 ══
-function snapOf(nums){const o={};nums.forEach(n=>o[n]=JSON.parse(JSON.stringify(TN[n])));return o}
+// Valabilitate turnusuri: orele vechi (decembrie 2026) vs cele noi din 01.01.2027
+const TN_VALABIL={'mecanici':{'1':[['16:20','23:30'],['04:05','12:30']],'2':[['18:15','22:15'],['03:40','08:55'],['12:15','18:45']],'3':[['13:45','19:50'],['00:15','05:45']],'4':[['07:45','14:00'],['23:15','05:15']],'5':[['19:30','04:20'],['08:40','16:25']]},'mecanici|Brașov':{'1':[['07:00','16:04']],'2':[['19:50','21:00'],['21:00','06:00'],['06:00','07:00']],'3':[['06:50','13:15']],'4':[['16:05','19:35'],['05:15','09:00']],'5':[['09:45','15:30'],['19:30','23:30']],'6':[['21:00','00:30'],['04:45','08:10']],'7':[['11:30','20:10'],['23:30','04:15']],'8':[['03:35','10:50'],['17:20','01:00']],'9':[['03:05','08:00'],['15:15','18:12']]}};
+function tnVechi(scope,num,y,m){if(y>2026||(y===2026&&m>11))return null;const s=TN_VALABIL[scope];return s&&s[num]?s[num].map(x=>({prez:x[0],iesire:x[1]})):null}
+function snapOf(nums,ym){const o={};nums.forEach(n=>{o[n]=JSON.parse(JSON.stringify(TN[n]));const v=ym?tnVechi(SK(),n,ym[0],ym[1]):null;if(v)o[n].segmente=v});return o}
 function parseSrc(val,snap){
   const parts=String(val).toUpperCase().split(/[+,;\s]+/).filter(Boolean);
   const nums=[];
@@ -550,7 +553,7 @@ function writeNextYear(acc2){
   });
   try{localStorage.setItem('cfr_'+y,JSON.stringify(o))}catch(e){}
 }
-function applyTurnus(num,m,d){const dd=gd(m,d);dd.src=lbl(num);dd.snap=snapOf([num]);clearSupp(m,d);recalcAll();save();renderTabs();renderTable()}
+function applyTurnus(num,m,d){const dd=gd(m,d);dd.src=lbl(num);dd.snap=snapOf([num],[curYear,m]);clearSupp(m,d);recalcAll();save();renderTabs();renderTable()}
 function clearSupp(m,d){const k='@'+m+'-'+d;Object.values(db).forEach(mo=>Object.values(mo).forEach(x=>{if(x.supp)x.supp=x.supp.filter(e=>!e.endsWith(k))}))}
 function deleteDay(m,d){const dd=gd(m,d),supp=(dd.supp||[]).slice();(dd.incKeys||[]).forEach(k=>{if(!supp.includes(k))supp.push(k)});db[m][d]=blankDay();db[m][d].supp=supp;recalcAll();save();renderTabs();renderTable()}
 function applyFromInput(val,m,d){
@@ -562,7 +565,7 @@ function applyFromInput(val,m,d){
   if(nums){
     const inc=dd.inc||[];
     const own=nums.filter(n=>!inc.includes(lbl(n)));
-    dd.src=own.map(lbl).join('+');clearSupp(m,d);dd.snap=own.length?snapOf(own):undefined;
+    dd.src=own.map(lbl).join('+');clearSupp(m,d);dd.snap=own.length?snapOf(own,[curYear,m]):undefined;
     recalcAll();save();renderTabs();renderTable();
   }
   else{setF(m,d,'tn',val);renderTable()}
@@ -1175,14 +1178,14 @@ function importBlock(b,luna,restore){
   Object.keys(by).forEach(d=>{
     if(manual[d])return;
     const ks=by[d].sort((x,y)=>x-y),dd=gd(m,+d);
-    dd.src=ks.map(lbl).join('+');dd.snap=snapOf(ks);clearSupp(m,+d);ok+=ks.length;
+    dd.src=ks.map(lbl).join('+');dd.snap=snapOf(ks,[curYear,m]);clearSupp(m,+d);ok+=ks.length;
   });
   for(let d=1;d<=n;d++){
     if(manual[d])continue;
     if(cells[d].length)continue;
     const dd=gd(m,d),codes=(b.dayCodes[d]||[]).map(t=>t.toUpperCase());
     const hit=codes.find(c=>/^[A-Z]{1,6}$/.test(c)&&TN[c]&&TN[c].segmente&&TN[c].segmente.length);
-    if(hit&&!dd.src){dd.src=hit;dd.snap=snapOf([hit]);clearSupp(m,d);ok++;by[d]=[hit];continue}
+    if(hit&&!dd.src){dd.src=hit;dd.snap=snapOf([hit],[curYear,m]);clearSupp(m,d);ok++;by[d]=[hit];continue}
     if(!dd.src&&!dd.tn){if(codes.includes('CO')){dd.src='CO';dd.snap={CO:{segmente:[{prez:'08:00',iesire:'16:00'}],note:'Concediu'}};clearSupp(m,d);ok++;by[d]=['CO']}else if(codes.includes('CM'))dd.note='CM';else if(codes.includes('TL'))dd.note='TL'}
   }
   if(restore)restore();
