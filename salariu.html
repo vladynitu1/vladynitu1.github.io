@@ -877,7 +877,8 @@ function preiaDinPontaj(){
   }
   const norma=normaLuna(key);
   const oreCO=t.coZile*8;
-  const supl=Math.max(0,Math.round((t.tL/60-norma)*100)/100);
+  // suplimentarele = ore lucrate + concediu - normă (ex. 162 lucrate + 32 CO - 144 normă = 50 supl.)
+  const supl=Math.max(0,Math.round((t.tL/60+oreCO-norma)*100)/100);
   const r2=x=>Math.round(x/60*100)/100;
   document.getElementById('normaOre').value=norma;
   document.getElementById('oreCO').value=oreCO;
