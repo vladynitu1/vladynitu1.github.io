@@ -1183,7 +1183,7 @@ function importBlock(b,luna,restore){
     const dd=gd(m,d),codes=(b.dayCodes[d]||[]).map(t=>t.toUpperCase());
     const hit=codes.find(c=>/^[A-Z]{1,6}$/.test(c)&&TN[c]&&TN[c].segmente&&TN[c].segmente.length);
     if(hit&&!dd.src){dd.src=hit;dd.snap=snapOf([hit]);clearSupp(m,d);ok++;by[d]=[hit];continue}
-    if(!dd.src&&!dd.tn){if(codes.includes('CO'))dd.note='Concediu';else if(codes.includes('CM'))dd.note='CM';else if(codes.includes('TL'))dd.note='TL'}
+    if(!dd.src&&!dd.tn){if(codes.includes('CO')){dd.src='CO';dd.snap={CO:{segmente:[{prez:'08:00',iesire:'16:00'}],note:'Concediu'}};clearSupp(m,d);ok++;by[d]=['CO']}else if(codes.includes('CM'))dd.note='CM';else if(codes.includes('TL'))dd.note='TL'}
   }
   if(restore)restore();
   curM=m;recalcAll();if(m===0)derivePrevYearJan1();save();renderTabs();renderTable();
