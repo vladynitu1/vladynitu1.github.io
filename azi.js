@@ -289,9 +289,9 @@ function solveTurnusuri(cells, n, defs){
       if(loose && used.length){
         const startHasFirst = used[0].take.some(x => x.f === 0);
         if(startHasFirst){
-          if(left.every(f => /^2\d{5}$/.test(t.fl[f]))){ if(cb(used, true)) stop = true; return; }
-          if(d + o - 1 >= n && used[0].day >= n - 1){ if(cb(used, 2)) stop = true; return; }
-          if(o < t.zl + 1 && (d + o > n || !rem[d + o].length)){ if(cb(used, true)) stop = true; return; }
+          if(o > 0 && left.every(f => /^2\d{5}$/.test(t.fl[f]))){ if(cb(used, true)) stop = true; return; }
+          if(o > 0 && d + o - 1 >= n && used[0].day >= n - 1){ var allDay = rem[used[0].day].every(function(c){ return used[0].take.some(function(x){ return x.oi === c.oi; }); }); if(cb(used, allDay ? 2 : true)) stop = true; return; }
+          if(o > 0 && o < t.zl + 1 && (d + o > n || !rem[d + o].length)){ if(cb(used, true)) stop = true; return; }
           if(o === t.zl && left.length <= 2 && !(rem[d + o] && left.some(f => rem[d + o].some(c => c.c === t.fl[f])))){ if(cb(used, true)) stop = true; return; }
         }
       }
@@ -331,7 +331,7 @@ function solveTurnusuri(cells, n, defs){
         if(f) return true;
       }
       const sv = rem[d]; unid.push(d); rem[d] = [];
-      const r = dfs(d, sk + sv.length); unid.pop(); rem[d] = sv; return r;
+      const r = dfs(d, sk + sv.length * 10); unid.pop(); rem[d] = sv; return r;
     }
     dfs(1, 0);
     return best || { res: [], unid: [] };
@@ -339,7 +339,7 @@ function solveTurnusuri(cells, n, defs){
   const strict = run(false);
   if(!strict.unid.length) return strict;
   const lax = run(true);
-  return (lax.unid.length < strict.unid.length || lax.res.length > strict.res.length) ? lax : strict;
+  var cov = function(s){ var c = 0; s.res.forEach(function(r){ r.used.forEach(function(u){ c += u.take.length; }); }); return c; }; return (cov(lax) > cov(strict) || lax.unid.length < strict.unid.length) ? lax : strict;
 }
 // ann[zi][indexul tokenului în dayCodes] = { k: turnus, prez?, rem? }
 
