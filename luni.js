@@ -40,7 +40,7 @@
       var Y = up.getFullYear(), um = up.getMonth(), best = Y, bd = 1e9;
       [Y - 1, Y, Y + 1].forEach(function(cy){
         var d = Math.abs(keyOf(cy, m) - keyOf(Y, um));
-        if (d < bd || (d === bd && cy > best)){ bd = d; best = cy; }
+        if (d < bd || (d === bd && m === 11 && cy < best)){ bd = d; best = cy; }
       });
       y = best;
     }
