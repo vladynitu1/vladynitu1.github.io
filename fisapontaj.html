@@ -1230,7 +1230,7 @@ function preiaOre(){
 // Fără token: rolul + punctul de lucru se aleg automat după numele de la intrare, căutat în fișe
 // (aceeași potrivire ca în index: „Nitu Ionut Vladut” găsește „NITU IONUT” din fișă).
 async function autoDetectScope(){
-  if(IS_ADMIN)return;
+  // comutarea automată pe rolul persoanei logate merge și pentru admin (nu doar vizitatori)
   const name=memberNameP();if(!name)return;
   try{const c=JSON.parse(localStorage.getItem('pontaj_auto')||'null');
     if(c&&c.name===name&&ROLES[c.role])switchScope(c.role,c.loc||DEF_LOC);}catch(e){}
