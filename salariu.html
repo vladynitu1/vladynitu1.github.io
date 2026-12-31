@@ -1102,7 +1102,7 @@ function umplePontaj(){
   let tries=0;
   const iv=setInterval(()=>{
     tries++;
-    if(tries>6&&preiaDinPontaj()){clearInterval(iv);fr.remove();aplicaRolSalariu(rolDinPontaj())}else if(tries>40){clearInterval(iv);fr.remove();preiaDinPontaj();aplicaRolSalariu(rolDinPontaj())}
+    if(tries>20&&preiaDinPontaj()){clearInterval(iv);fr.remove();aplicaRolSalariu(rolDinPontaj())}else if(tries>40){clearInterval(iv);fr.remove();preiaDinPontaj();aplicaRolSalariu(rolDinPontaj())}
   },500);
 }
 document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') fillLuni(); });
