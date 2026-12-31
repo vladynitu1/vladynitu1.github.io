@@ -106,7 +106,7 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
 .hol-row{display:flex;gap:10px;padding:2px 0}.hol-date{color:var(--acc);font-family:'Share Tech Mono',monospace}
 .fld{background:var(--surf2);border:1px solid var(--bord2);border-radius:5px;color:var(--txt);font-size:.82rem;padding:6px 9px;width:100%}
 </style>
-<script src="theme.js?v=40"></script>
+<script src="theme.js?v=41"></script>
 <script src="sezon.js?v=5" defer></script>
 <script src="luni.js?v=1"></script>
 </head>
@@ -1023,6 +1023,7 @@ function splitBlocksStructured(rows){
       const words = t.split(/\s+/).filter(Boolean);
       if(words.length > 0 && words.every(w => NON_NAME.has(w) || /^efect?$/i.test(w))) return false; // "Serv efec" (fără t) apare la capăt de pagină
       if(/^(Ore|CO)\b/i.test(t)) return false; // etichete „Ore serv prestat”, „Ore de noapte”, „CO inceput luna” lipite de nume
+      if(/Interregional|Călători|SRL|Brasov|Brașov|Bucuresti|București|Cluj/i.test(t)) return false; // antet de pagină lipit de nume (ex. SC Interregional Călători SRL PL Brasov)
       const letters = t.replace(/[^a-zA-ZăâîșțĂÂÎȘȚ]/g, '');
       return letters.length >= 1;
     }

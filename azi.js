@@ -153,6 +153,7 @@ function splitBlocksStructured(rows){
       const words = t.split(/\s+/).filter(Boolean);
       if(words.length > 0 && words.every(w => NON_NAME.has(w) || /^efect?$/i.test(w))) return false; // "Serv efec" (fără t) apare la capăt de pagină
       if(/^(Ore|CO)\b/i.test(t)) return false; // etichete „Ore serv prestat”, „Ore de noapte”, „CO inceput luna” lipite de nume
+      if(/Interregional|Călători|SRL|Brasov|Brașov|Bucuresti|București|Cluj/i.test(t)) return false; // antet de pagină lipit de nume (ex. SC Interregional Călători SRL PL Brasov)
       const letters = t.replace(/[^a-zA-ZăâîșțĂÂÎȘȚ]/g, '');
       return letters.length >= 1;
     }
