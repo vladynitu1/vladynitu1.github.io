@@ -1146,6 +1146,9 @@ async function runCrossSearch(){
         const oi = codes.findIndex(c => { const cl = c.toLowerCase().replace(/\*+$/,''); return cl === code || cl.split('/').indexOf(code) >= 0; });
         if(oi >= 0){
           const hit = codes[oi];
+          // Trenul de noapte scris pe ziua următoare (continuarea turnusului început ieri):
+          // dacă aceeași persoană are codul și ieri, azi e doar continuarea — nu o mai arătăm azi.
+          if(day > 1 && (b.dayCodes[day-1] || []).some(c => { const cl = c.toLowerCase().replace(/\*+$/,''); return cl === code || cl.split('/').indexOf(code) >= 0; })) return;
           // Prezentare/Remizare din setul de turnusuri al rolului persoanei (mecanici / șefi tren / vânzători bilete separat)
           const rk = roleKey(b.role);
           const A = rk ? pickAnn(rk, sets, d.filename || '', b) : null;
