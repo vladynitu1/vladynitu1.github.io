@@ -1219,6 +1219,8 @@ function pickAnn(rk, sets, filename, block, year){
   async function whoOnTrain(offset, code){
     var now = new Date(), dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
     var M = await loadMonth(dt.getFullYear() * 12 + dt.getMonth());
+    var prevCodes = {};
+    if (dt.getDate() === 1) { try { var PM = await loadMonth(dt.getFullYear() * 12 + dt.getMonth() - 1); PM.all.forEach(function(o){ if ((o.block.dayCodes[31] || []).some(function(c){ c = normTok(c); var parts = c.split('/'); return c === code || parts.indexOf(code) >= 0; })) prevCodes[o.block.name + '|' + o.block.role] = 1; }); } catch(e){} }
     var d = dt.getDate(), seen = {}, out = [], mine = findPerson(M.all, memberName()).hits.map(function(t){ return t.block.name; });
     M.all.forEach(function(o){
       var has = (o.block.dayCodes[d] || []).some(function(c){ c = normTok(c); var parts = c.split('/'); return c === code || parts.indexOf(code) >= 0; });
@@ -1226,6 +1228,7 @@ function pickAnn(rk, sets, filename, block, year){
       // Trenul de noapte scris pe ziua următoare (continuarea turnusului început ieri):
       // dacă aceeași persoană are codul și ieri, azi e doar continuarea — nu o mai arătăm azi.
       if (d > 1 && (o.block.dayCodes[d-1] || []).some(function(c){ c = normTok(c); var parts = c.split('/'); return c === code || parts.indexOf(code) >= 0; })) return;
+      if (d === 1 && prevCodes[o.block.name + '|' + o.block.role]) return;
       var k = o.block.name + '|' + o.block.role; if (seen[k]) return; seen[k] = 1;
       out.push({ name:o.block.name, role:o.block.role, me:mine.indexOf(o.block.name) >= 0, o:o });
     });
