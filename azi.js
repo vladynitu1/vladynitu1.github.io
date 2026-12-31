@@ -614,7 +614,7 @@ function pickAnn(rk, sets, filename, block, year){
          ia rama din ziua plecării dacă ziua afișată n-are program de rame pentru el. */
       var tm = (typeof trTimes === 'function') ? trTimes(x) : null;
       var opH = tm && tm.op ? parseInt(tm.op, 10) : null;
-      var night = opH !== null && (opH < 3 || (tm.os && tm.os < tm.op));
+      var night = opH !== null && opH < 3;
       if (night) {
         var pv = prevIso(iso), rp = ramaOf(x, pv);
         if (rp) { r = rp; useIso = pv; } /* tren de noapte afisat pe ziua sosirii: rama e din ziua plecarii */
