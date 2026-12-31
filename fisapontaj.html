@@ -106,7 +106,7 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
 .hol-row{display:flex;gap:10px;padding:2px 0}.hol-date{color:var(--acc);font-family:'Share Tech Mono',monospace}
 .fld{background:var(--surf2);border:1px solid var(--bord2);border-radius:5px;color:var(--txt);font-size:.82rem;padding:6px 9px;width:100%}
 </style>
-<script src="theme.js?v=31"></script>
+<script src="theme.js?v=40"></script>
 <script src="sezon.js?v=5" defer></script>
 <script src="luni.js?v=1"></script>
 </head>
@@ -959,7 +959,15 @@ function splitBlocksStructured(rows){
     strs.some(s => /inceput/i.test(s) && /luna/i.test(s));
 }
 
+  let sectRole = '';
   rows.forEach(row=>{
+    const rowTxt = row.items.map(i=>i.str).join(' ');
+    if(/PROGRAM/i.test(rowTxt)){
+      if(/VANZATORI\s*BILETE\s*II|VÂNZĂTORI\s*BILETE\s*II/i.test(rowTxt)) sectRole = 'Vânzător bilete II';
+      else if(/VÂNZĂTORI\s*I\b|VANZATORI\s*I\b/i.test(rowTxt)) sectRole = 'Vânzător bilete I';
+      else if(/[SȘ]EFI/i.test(rowTxt)) sectRole = 'Șef tren';
+      else if(/MECANICI/i.test(rowTxt)) sectRole = 'Mecanic';
+    }
     if(isHeaderRow(row.items)){
       if(current) blocks.push(current);
       let dayTokens = row.items.filter(i=>/^\d{1,2}$/.test(i.str))
@@ -968,7 +976,7 @@ function splitBlocksStructured(rows){
       // antetul „CO inceput luna 18” are un număr în plus în stânga zilei 1: îl scoatem din coloanele zilelor
       { const i1 = dayTokens.findIndex((t,k)=>t.day===1 && dayTokens[k+1] && dayTokens[k+1].day===2);
         if(i1 > 0) dayTokens = dayTokens.slice(i1); }
-      current = { headerRow: row, dayTokens, codeRows: [], allRows: [] };
+      current = { headerRow: row, dayTokens, codeRows: [], allRows: [], sectRole };
     } else if(current){
       current.allRows.push(row);
       if(!isTimeRow(row.items) && !isCoStartRow(row.items)){
@@ -988,7 +996,7 @@ function splitBlocksStructured(rows){
     for(let d=1; d<=31; d++) dayCodes[d] = [];
 
     const allText = rowsToText(b.allRows);
-    const NON_NAME = new Set(['efect','Serv','Prenume','Nume','Data','ore','Total','crt','Nr','Sc','ASC','Reg','Reg.','Auto','Festive','Mecanic','Sef','tren','bilete','V','CO','L','ITS','SSM','SU','TL','CM','VPP','SMM']);
+    const NON_NAME = new Set(['efect','Serv','Prenume','Nume','Data','ore','Ore','serv','prestat','noapte','inceput','luna','Total','crt','Nr','Sc','ASC','Reg','Reg.','Auto','Festive','Mecanic','Sef','tren','bilete','V','CO','L','ITS','SSM','SU','TL','CM','VPP','SMM']);
     function isAllCapsCode(t){
       const letters = t.replace(/[^a-zA-ZăâîșțĂÂÎȘȚ]/g, '');
       return letters.length > 0 && letters.length <= 2 && letters === letters.toUpperCase();
@@ -1014,6 +1022,7 @@ function splitBlocksStructured(rows){
       if(/\d/.test(t)) return false;
       const words = t.split(/\s+/).filter(Boolean);
       if(words.length > 0 && words.every(w => NON_NAME.has(w) || /^efect?$/i.test(w))) return false; // "Serv efec" (fără t) apare la capăt de pagină
+      if(/^(Ore|CO)\b/i.test(t)) return false; // etichete „Ore serv prestat”, „Ore de noapte”, „CO inceput luna” lipite de nume
       const letters = t.replace(/[^a-zA-ZăâîșțĂÂÎȘȚ]/g, '');
       return letters.length >= 1;
     }
@@ -1050,7 +1059,7 @@ function splitBlocksStructured(rows){
     const firstname = firstnameFrags.join('');
     const name = (surname || firstname) ? (surname + ' ' + firstname).trim() : ('Bloc ' + (idx+1) + ' (nume neidentificat)');
 
-    let role = 'Necunoscut';
+    let role = b.sectRole || 'Necunoscut';
     if(/Sef\s*tren/i.test(allText)) role = 'Șef tren';
     else if(/V\s*bilete\s*II/i.test(allText)) role = 'Vânzător bilete II';
     else if(/V\s*bilete\s*I\b/i.test(allText)) role = 'Vânzător bilete I';
