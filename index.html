@@ -1142,5 +1142,23 @@
 <script src="restaurare.js?v=1" defer></script>
 <script src="status.js?v=10" defer></script>
 <script src="semnatura.js?v=2" defer></script>
+
+<script>
+/* Preîncărcare: cât se învârte sfera, browserul aduce în fundal celelalte pagini,
+   ca la apăsare să se deschidă instant, gata încărcate. */
+(function(){
+  var pagini = ['fisalucru.html','salariu.html','fisapontaj.html','intarzieri.html','bani.html','turnus.html','am.html'];
+  function preincarca(){
+    pagini.forEach(function(p){
+      var l = document.createElement('link');
+      l.rel = 'prefetch'; l.href = p;
+      document.head.appendChild(l);
+      try { fetch(p, { credentials:'same-origin' }).catch(function(){}); } catch(e){}
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', preincarca);
+  else preincarca();
+})();
+</script>
 </body>
 </html>
