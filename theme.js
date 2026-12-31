@@ -1219,6 +1219,9 @@ function pickAnn(rk, sets, filename, block, year){
     M.all.forEach(function(o){
       var has = (o.block.dayCodes[d] || []).some(function(c){ c = normTok(c); var parts = c.split('/'); return c === code || parts.indexOf(code) >= 0; });
       if (!has) return;
+      // Trenul de noapte scris pe ziua următoare (continuarea turnusului început ieri):
+      // dacă aceeași persoană are codul și ieri, azi e doar continuarea — nu o mai arătăm azi.
+      if (d > 1 && (o.block.dayCodes[d-1] || []).some(function(c){ c = normTok(c); var parts = c.split('/'); return c === code || parts.indexOf(code) >= 0; })) return;
       var k = o.block.name + '|' + o.block.role; if (seen[k]) return; seen[k] = 1;
       out.push({ name:o.block.name, role:o.block.role, me:mine.indexOf(o.block.name) >= 0, o:o });
     });
