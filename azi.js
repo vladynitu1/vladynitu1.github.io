@@ -297,11 +297,11 @@ function solveTurnusuri(cells, n, defs){
       }
       if(o >= t.zl + 1) return; const day = d + o; if(day > n) return;
       const c = rem[day];
-      if(o === 0 && !c.some(x => x.c === t.fl[0]) && !(day >= n - 1 && t.fl.some(f => c.some(x => x.c === f)))) return;
+      if(o === 0 && !c.some(x => x.c === t.fl[0]) && !((day >= n - 1 || day === 1) && t.fl.some(f => c.some(x => x.c === f)))) return;
       const pref = [], cUsed = new Set(); let skipped = 0;
       for(let xi = 0; xi < left.length; xi++){
         const f = left[xi], ix = c.findIndex((x, i) => x.c === t.fl[f] && !cUsed.has(i));
-        if(ix < 0){ if(o === 0 && day >= n - 1 && !pref.length){ skipped++; continue; } break; }
+        if(ix < 0){ if(o === 0 && (day >= n - 1 || day === 1) && !pref.length){ skipped++; continue; } break; }
         cUsed.add(ix); pref.push({ i: ix, f: f, oi: c[ix].oi });
       }
       for(let takeN = pref.length; takeN >= 1; takeN--){
