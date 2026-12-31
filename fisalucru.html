@@ -210,7 +210,7 @@
   .dl-files{display:flex; flex-wrap:wrap; gap:8px;}
   .dl-status{font-family:'Share Tech Mono',monospace; font-size:11px; color:var(--txtd); min-height:14px; margin-top:4px;}
 </style>
-<script src="theme.js?v=41"></script>
+<script src="theme.js?v=42"></script>
 <script src="sezon.js?v=5" defer></script>
 <script src="luni.js?v=1"></script>
 </head>
@@ -730,8 +730,19 @@ function splitBlocksStructured(rows){
     if(surnameFrags.length === 0 && firstnameFrags.length > 0 && nameRows.length >= 2){
       surnameFrags.push(...firstnameFrags.splice(0, nameRows[0].n));
     }
-    const surname = surnameFrags.join('');
-    const firstname = firstnameFrags.join('');
+    // Fragmentele lungi întregi (cuvinte complete) se unesc cu spațiu (ex. GABRIEL + SORIN),
+    // cele scurte sunt continuarea cuvântului rupt pe linie și se lipesc (ex. RADUL + ESCU).
+    function joinFrags(frags){
+      let out = '';
+      frags.forEach(f=>{
+        if(!out) out = f;
+        else if(f.length >= 4 && out.split(' ').pop().length >= 3) out += ' ' + f;
+        else out += f;
+      });
+      return out;
+    }
+    const surname = joinFrags(surnameFrags);
+    const firstname = joinFrags(firstnameFrags);
     const name = (surname || firstname) ? (surname + ' ' + firstname).trim() : ('Bloc ' + (idx+1) + ' (nume neidentificat)');
 
     let role = b.sectRole || 'Necunoscut';
@@ -1643,7 +1654,7 @@ window.EMXPersonDay = function(el){
   } catch(e) { return ''; }
 };
 </script>
-<script src="azi.js?v=26" defer></script>
+<script src="azi.js?v=27" defer></script>
 <script src="sticky.js?v=1" defer></script>
 <script src="nume-auto.js?v=3" defer></script>
 <script src="status.js?v=10" defer></script>

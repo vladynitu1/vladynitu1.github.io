@@ -189,8 +189,19 @@ function splitBlocksStructured(rows){
     if(surnameFrags.length === 0 && firstnameFrags.length > 0 && nameRows.length >= 2){
       surnameFrags.push(...firstnameFrags.splice(0, nameRows[0].n));
     }
-    const surname = surnameFrags.join('');
-    const firstname = firstnameFrags.join('');
+    // Fragmentele lungi întregi (cuvinte complete) se unesc cu spațiu (ex. GABRIEL + SORIN),
+    // cele scurte sunt continuarea cuvântului rupt pe linie și se lipesc (ex. RADUL + ESCU).
+    function joinFrags(frags){
+      let out = '';
+      frags.forEach(f=>{
+        if(!out) out = f;
+        else if(f.length >= 4 && out.split(' ').pop().length >= 3) out += ' ' + f;
+        else out += f;
+      });
+      return out;
+    }
+    const surname = joinFrags(surnameFrags);
+    const firstname = joinFrags(firstnameFrags);
     const name = (surname || firstname) ? (surname + ' ' + firstname).trim() : ('Bloc ' + (idx+1) + ' (nume neidentificat)');
 
     let role = b.sectRole || 'Necunoscut';

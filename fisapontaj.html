@@ -106,7 +106,7 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
 .hol-row{display:flex;gap:10px;padding:2px 0}.hol-date{color:var(--acc);font-family:'Share Tech Mono',monospace}
 .fld{background:var(--surf2);border:1px solid var(--bord2);border-radius:5px;color:var(--txt);font-size:.82rem;padding:6px 9px;width:100%}
 </style>
-<script src="theme.js?v=41"></script>
+<script src="theme.js?v=42"></script>
 <script src="sezon.js?v=5" defer></script>
 <script src="luni.js?v=1"></script>
 </head>
@@ -1056,8 +1056,19 @@ function splitBlocksStructured(rows){
     if(surnameFrags.length === 0 && firstnameFrags.length > 0 && nameRows.length >= 2){
       surnameFrags.push(...firstnameFrags.splice(0, nameRows[0].n));
     }
-    const surname = surnameFrags.join('');
-    const firstname = firstnameFrags.join('');
+    // Fragmentele lungi întregi (cuvinte complete) se unesc cu spațiu (ex. GABRIEL + SORIN),
+    // cele scurte sunt continuarea cuvântului rupt pe linie și se lipesc (ex. RADUL + ESCU).
+    function joinFrags(frags){
+      let out = '';
+      frags.forEach(f=>{
+        if(!out) out = f;
+        else if(f.length >= 4 && out.split(' ').pop().length >= 3) out += ' ' + f;
+        else out += f;
+      });
+      return out;
+    }
+    const surname = joinFrags(surnameFrags);
+    const firstname = joinFrags(firstnameFrags);
     const name = (surname || firstname) ? (surname + ' ' + firstname).trim() : ('Bloc ' + (idx+1) + ' (nume neidentificat)');
 
     let role = b.sectRole || 'Necunoscut';
