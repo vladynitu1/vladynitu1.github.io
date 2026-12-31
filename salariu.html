@@ -1102,7 +1102,12 @@ function umplePontaj(){
   let tries=0;
   const iv=setInterval(()=>{
     tries++;
-    if(tries>20&&preiaDinPontaj()){clearInterval(iv);fr.remove();aplicaRolSalariu(rolDinPontaj())}else if(tries>40){clearInterval(iv);fr.remove();preiaDinPontaj();aplicaRolSalariu(rolDinPontaj())}
+    let gata=false;
+    try{const m=JSON.parse(localStorage.getItem('emx_member')||sessionStorage.getItem('emx_member')||'null');const nm=m&&m.n?String(m.n):'';
+      const g=JSON.parse(localStorage.getItem('pontaj_gata')||'null');
+      gata=!!(g&&g.name===nm&&Date.now()-g.t<60000);}catch(e){}
+    if((gata||tries>40)&&preiaDinPontaj()){clearInterval(iv);fr.remove();aplicaRolSalariu(rolDinPontaj())}
+    else if(tries>40){clearInterval(iv);fr.remove();preiaDinPontaj();aplicaRolSalariu(rolDinPontaj())}
   },500);
 }
 document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') fillLuni(); });

@@ -1411,6 +1411,7 @@ async function autoPreiaPontaj(){
     }
     if(curYear!==savedYear){save();curYear=savedYear;loadYear()}
     curM=savedM;renderTags();renderTabs();renderTable();
+    try{localStorage.setItem('pontaj_gata',JSON.stringify({name:name,t:Date.now()}))}catch(e){}
   }catch(e){}
 }
 
