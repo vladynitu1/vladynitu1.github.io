@@ -106,7 +106,7 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
 .hol-row{display:flex;gap:10px;padding:2px 0}.hol-date{color:var(--acc);font-family:'Share Tech Mono',monospace}
 .fld{background:var(--surf2);border:1px solid var(--bord2);border-radius:5px;color:var(--txt);font-size:.82rem;padding:6px 9px;width:100%}
 </style>
-<script src="theme.js?v=66"></script>
+<script src="theme.js?v=67"></script>
 <script src="sezon.js?v=5" defer></script>
 <script src="luni.js?v=1"></script>
 </head>
@@ -1383,7 +1383,7 @@ function importBlock(b,luna,restore){
   const manual={};const isNituDec=curYear===2026&&luna===12&&/nitu/.test(normS(b.name||''))&&/ionut/.test(normS(b.name||''));
   if(isNituDec)for(let d=1;d<=12;d++){const o=gd(m,d);if(!o.src&&(o.tn||o.ol||o.prez))manual[d]=1}
   Object.keys(manual).forEach(d=>cells[d]=[]);
-  for(let d=1;d<=n;d++){if(d===1&&keep1)continue;if(manual[d])continue;const o=gd(m,d);if(o.src||(o.overflow&&/continuare|început/.test(o.note||''))){db[m][d]=blankDay();db[m][d].supp=o.supp}}
+  for(let d=1;d<=n;d++){if(d===1&&keep1)continue;if(manual[d])continue;const o=gd(m,d);db[m][d]=blankDay();db[m][d].supp=o.supp}
   const sol=solveCells(cells,n),by={};
   sol.res.forEach(r=>{(by[r.d]=by[r.d]||[]).push(r.k)});
   let ok=0;
