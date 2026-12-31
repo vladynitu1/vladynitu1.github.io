@@ -836,7 +836,7 @@ function buildAnnotation(block, set){
       const si = t.segOf[x.f], sg = t.sg[si], a = { k: t.k, ord: r.d * 1000 + x.f };
       if(!cap && sg && t.first[si] === x.f && sg.prez) a.prez = sg.prez;
       if(sg && t.last[si] === x.f && sg.iesire) a.rem = sg.iesire;
-      if(t.sch && t.sch[x.f]) a.sch = t.sch[x.f];
+      if(!cap && t.sch && t.sch[x.f]) a.sch = t.sch[x.f];
       if(t.sch2 && t.sch2[x.f]) a.sch2 = t.sch2[x.f];
       const hasNav = v => v && (String(v.n || '').trim() || String(v.o || '').trim() || String(v.s || '').trim());
       if(!cap && si === 0 && t.first[si] === x.f && hasNav(t.navS)) a.navS = t.navS;
@@ -1041,7 +1041,7 @@ function pickAnn(rk, sets, filename, block, year){
     res.trains = entries.map(function(e){
       var label = dayRangeLabelA(m.block, res.day, e.code, e.oi, m.ann);
       var a = m.ann && m.ann.ann && m.ann.ann[res.day] && m.ann.ann[res.day][e.oi];
-      return { code:e.code, span: label.indexOf('/') !== -1 ? label : '', prez: a && a.prez || '', sch: (rk === 'mecanici' && a && a.sch) || '', sch2: (rk === 'mecanici' && a && a.sch2) || '', rem: a && a.rem || '', navS: a && a.navS || null, navE: a && a.navE || null, crew: crewFor(M.all, m, res.day, e.code), tm: trTimes(e.code) };
+      return { code:e.code, oi:e.oi, span: label.indexOf('/') !== -1 ? label : '', prez: a && a.prez || '', sch: (rk === 'mecanici' && a && a.sch) || '', sch2: (rk === 'mecanici' && a && a.sch2) || '', rem: a && a.rem || '', navS: a && a.navS || null, navE: a && a.navE || null, crew: crewFor(M.all, m, res.day, e.code), tm: trTimes(e.code) };
     });
     for (var ti = 0; ti < res.trains.length; ti++) {
       var tr = res.trains[ti];
@@ -1072,6 +1072,7 @@ function pickAnn(rk, sets, filename, block, year){
     return '';
   }
   function prevIso(iso){ var p = String(iso).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] - 1); return isoD2(d); }
+  function nextIso(iso){ var p = String(iso).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + 1); return isoD2(d); }
   function ramaLink(code, iso){
     if (!iso || !RAME) return '';
     return String(code).split('/').map(function(x){
@@ -1084,6 +1085,7 @@ function pickAnn(rk, sets, filename, block, year){
       var tm = (typeof trTimes === 'function') ? trTimes(x) : null;
       var opH = tm && tm.op ? parseInt(tm.op, 10) : null;
       var night = opH !== null && opH < 3;
+      if (!night && opH >= 12 && code === '216582') { var nx = nextIso(iso), rn = ramaOf(x, nx); if (rn) { r = rn; useIso = nx; } }
       if (night) {
         var pv = prevIso(iso), rp = ramaOf(x, pv);
         if (rp) { r = rp; useIso = pv; } /* tren de noapte afisat pe ziua sosirii: rama e din ziua plecarii */
