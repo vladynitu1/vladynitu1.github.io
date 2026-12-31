@@ -106,7 +106,7 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
 .hol-row{display:flex;gap:10px;padding:2px 0}.hol-date{color:var(--acc);font-family:'Share Tech Mono',monospace}
 .fld{background:var(--surf2);border:1px solid var(--bord2);border-radius:5px;color:var(--txt);font-size:.82rem;padding:6px 9px;width:100%}
 </style>
-<script src="theme.js?v=44"></script>
+<script src="theme.js?v=45"></script>
 <script src="sezon.js?v=5" defer></script>
 <script src="luni.js?v=1"></script>
 </head>
@@ -1323,7 +1323,9 @@ function findPersonP(all,name){
   const key=mt.slice().sort().join(' ');
   let hits=all.filter(t=>toksP(t.b.name).sort().join(' ')===key);
   if(!hits.length&&mt.length>=2){
-    const sh=all.filter(t=>{const bt=toksP(t.b.name);return bt.length>=2&&bt[0]===mt[0]&&bt.every(x=>mt.includes(x))});
+    // numele din fișă poate fi prescurtat (ex. „STOICA ALEX” pentru Stoica Alexandra):
+    // fiecare cuvânt din fișă trebuie să fie început de cuvânt din numele scris, sau invers
+    const sh=all.filter(t=>{const bt=toksP(t.b.name);return bt.length>=2&&bt[0]===mt[0]&&bt.every(x=>mt.some(y=>y===x||y.startsWith(x)||x.startsWith(y)))});
     let best=0;sh.forEach(t=>{best=Math.max(best,toksP(t.b.name).length)});
     hits=sh.filter(t=>toksP(t.b.name).length===best);
   }
