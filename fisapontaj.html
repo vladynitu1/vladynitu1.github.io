@@ -106,7 +106,7 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
 .hol-row{display:flex;gap:10px;padding:2px 0}.hol-date{color:var(--acc);font-family:'Share Tech Mono',monospace}
 .fld{background:var(--surf2);border:1px solid var(--bord2);border-radius:5px;color:var(--txt);font-size:.82rem;padding:6px 9px;width:100%}
 </style>
-<script src="theme.js?v=60"></script>
+<script src="theme.js?v=61"></script>
 <script src="sezon.js?v=5" defer></script>
 <script src="luni.js?v=1"></script>
 </head>
@@ -1569,7 +1569,7 @@ async function autoPreiaPontaj(){
     if(!PREIA_DOCS.length||!window.EMXLuni)return;
     if(!Object.keys(SHAREDS||{}).length)await loadShared();
     const curKey=EMXLuni.currentKey();
-    const keys=[...new Set(PREIA_DOCS.map(d=>EMXLuni.info(d).key))].filter(k=>k===curKey||k===curKey-1||k===curKey+1).sort((x,y)=>x-y); // luna trecută, curentă și următoare (fișa lunii viitoare se încarcă dinainte)
+    const keys=[curKey-1,curKey,curKey+1]; // luna trecută, curentă și următoare (fișa lunii viitoare se încarcă dinainte)
     const savedYear=curYear,savedM=curM;
     for(const key of keys){
       const y=Math.floor(key/12),luna=(key%12)+1;
