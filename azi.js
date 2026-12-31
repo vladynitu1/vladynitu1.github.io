@@ -385,14 +385,15 @@ function buildAnnotation(block, set){
   const ann = {};
   sol.res.forEach(r => {
     const t = byK[r.k];
+    const cap = r.d === 1 && !r.used[0].take.some(x => x.f === 0);
     r.used.forEach(u => u.take.forEach(x => {
       const si = t.segOf[x.f], sg = t.sg[si], a = { k: t.k, ord: r.d * 1000 + x.f };
-      if(sg && t.first[si] === x.f && sg.prez) a.prez = sg.prez;
+      if(!cap && sg && t.first[si] === x.f && sg.prez) a.prez = sg.prez;
       if(sg && t.last[si] === x.f && sg.iesire) a.rem = sg.iesire;
       if(t.sch && t.sch[x.f]) a.sch = t.sch[x.f];
       if(t.sch2 && t.sch2[x.f]) a.sch2 = t.sch2[x.f];
       const hasNav = v => v && (String(v.n || '').trim() || String(v.o || '').trim() || String(v.s || '').trim());
-      if(si === 0 && t.first[si] === x.f && hasNav(t.navS)) a.navS = t.navS;
+      if(!cap && si === 0 && t.first[si] === x.f && hasNav(t.navS)) a.navS = t.navS;
       if(si === t.sg.length - 1 && t.last[si] === x.f && hasNav(t.navE)) a.navE = t.navE;
       (ann[u.day] = ann[u.day] || {})[x.oi] = a;
     }));
