@@ -128,7 +128,7 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
 </div>
 
 <div class="hdr">
-  <div><h1>Fișă Pontaj</h1><p>EVIDENȚĂ ORE • TURNUS 1–12+ • TOATE LUNILE</p></div>
+  <div><h1>Fișă Pontaj</h1><p>EVIDENȚĂ ORE · v58 • TURNUS 1–12+ • TOATE LUNILE</p></div>
   <div class="hdr-right">
     <button class="yr-badge" id="yrBadge" onclick="openYearModal()">📅 2026</button>
     <button class="btn btn-o" id="editorBtn" style="display:none" onclick="openEditor()">⚙ Turnus-uri</button>
@@ -1252,6 +1252,7 @@ async function autoDetectScope(){
     const loc=locOfFile(f.doc.filename||'');
     try{localStorage.setItem('pontaj_auto',JSON.stringify({name,role,loc}))}catch(e){}
     switchScope(role,loc);renderRoleBar();
+    if(typeof autoPreiaPontaj==='function')autoPreiaPontaj();
   }catch(e){}
 }
 function memberNameP(){try{const m=JSON.parse(localStorage.getItem('emx_member')||sessionStorage.getItem('emx_member')||'null');return m&&m.n?String(m.n):''}catch(e){return ''}}
