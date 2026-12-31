@@ -387,7 +387,7 @@ function buildAnnotation(block, set){
     const t = byK[r.k];
     const cap = r.d === 1 && !r.used[0].take.some(x => x.f === 0);
     r.used.forEach(u => u.take.forEach(x => {
-      const si = t.segOf[x.f], sg = t.sg[si], a = { k: t.k, ord: r.d * 1000 + x.f };
+      const si = t.segOf[x.f], sg = t.sg[si], a = { k: t.k, ord: r.d * 1000 + x.f, cap: cap && x.oi === 0 };
       if(!cap && sg && t.first[si] === x.f && sg.prez) a.prez = sg.prez;
       if(sg && t.last[si] === x.f && sg.iesire) a.rem = sg.iesire;
       if((!cap || x.oi > 0) && t.sch && t.sch[x.f]) a.sch = t.sch[x.f];
@@ -576,7 +576,7 @@ function pickAnn(rk, sets, filename, block, year){
     res.trains = entries.map(function(e){
       var label = dayRangeLabelA(m.block, res.day, e.code, e.oi, m.ann);
       var a = m.ann && m.ann.ann && m.ann.ann[res.day] && m.ann.ann[res.day][e.oi];
-      return { code:e.code, oi:e.oi, span: label.indexOf('/') !== -1 ? label : '', prez: a && a.prez || '', sch: (rk === 'mecanici' && a && a.sch) || '', sch2: (rk === 'mecanici' && a && a.sch2) || '', rem: a && a.rem || '', navS: a && a.navS || null, navE: a && a.navE || null, crew: crewFor(M.all, m, res.day, e.code), tm: trTimes(e.code) };
+      return { code:e.code, oi:e.oi, span: label.indexOf('/') !== -1 ? label : '', prez: a && a.prez || '', sch: (rk === 'mecanici' && a && a.sch) || '', sch2: (rk === 'mecanici' && a && a.sch2) || '', rem: a && a.rem || '', navS: a && a.navS || null, navE: a && a.navE || null, cap: !!(a && a.cap), crew: (a && a.cap) ? [] : crewFor(M.all, m, res.day, e.code), tm: trTimes(e.code) };
     });
     return res;
   }
@@ -604,7 +604,7 @@ function pickAnn(rk, sets, filename, block, year){
   }
   function prevIso(iso){ var p = String(iso).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] - 1); return isoD2(d); }
   function nextIso(iso){ var p = String(iso).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + 1); return isoD2(d); }
-  function ramaLink(code, iso){
+  function ramaLink(code, iso, cap){
     if (!iso || !RAME) return '';
     return String(code).split('/').map(function(x){
       x = x.trim();
@@ -616,7 +616,7 @@ function pickAnn(rk, sets, filename, block, year){
       var tm = (typeof trTimes === 'function') ? trTimes(x) : null;
       var opH = tm && tm.op ? parseInt(tm.op, 10) : null;
       var night = opH !== null && opH < 3;
-      if (!night && opH >= 12 && x === '216582') { var pv2 = prevIso(iso), rp2 = ramaOf(x, pv2), nx2 = nextIso(iso), rn2 = ramaOf(x, nx2); if (rp2 && rp2 !== r && (!rn2 || rn2 === r)) { r = rp2; useIso = pv2; } }
+      if (cap && !night && opH >= 12) { var pv2 = prevIso(iso), rp2 = ramaOf(x, pv2), nx2 = nextIso(iso), rn2 = ramaOf(x, nx2); if (rp2 && rp2 !== r && (!rn2 || rn2 === r)) { r = rp2; useIso = pv2; } }
       if (night) {
         var pv = prevIso(iso), rp = ramaOf(x, pv);
         if (rp) { r = rp; useIso = pv; } /* tren de noapte afisat pe ziua sosirii: rama e din ziua plecarii */
