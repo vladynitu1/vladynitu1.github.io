@@ -111,6 +111,8 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
 <script src="luni.js?v=1"></script>
 </head>
 <body>
+<div id="asteptati" style="position:fixed;inset:0;z-index:9999;background:#0b1220;display:flex;align-items:center;justify-content:center;color:#fff;font-size:1.4rem;font-family:sans-serif">Așteptați…</div>
+
 <div class="app">
 
 <div class="board">
@@ -1412,6 +1414,7 @@ async function autoPreiaPontaj(){
     if(curYear!==savedYear){save();curYear=savedYear;loadYear()}
     curM=savedM;renderTags();renderTabs();renderTable();
     try{localStorage.setItem('pontaj_gata',JSON.stringify({name:name,t:Date.now()}))}catch(e){}
+    const aw=document.getElementById('asteptati');if(aw)aw.remove();
   }catch(e){}
 }
 
@@ -1419,6 +1422,7 @@ init();
 // dacă ceva a oprit randarea la încărcare, o refacem o dată
 setTimeout(()=>{try{if(!document.getElementById('mtabs').children.length){renderTags();renderTabs();renderTable()}}catch(e){}},600);
 setTimeout(autoPreiaPontaj,900);
+setTimeout(()=>{const aw=document.getElementById('asteptati');if(aw)aw.remove()},20000);
 </script>
 <script>
 // ── IMPORT TURNUSURI (doar admin) ──
