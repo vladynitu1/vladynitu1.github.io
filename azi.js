@@ -67,7 +67,15 @@ function splitBlocksStructured(rows){
     strs.some(s => /inceput/i.test(s) && /luna/i.test(s));
 }
 
+  let sectRole = '';
   rows.forEach(row=>{
+    const rowTxt = row.items.map(i=>i.str).join(' ');
+    if(/PROGRAM/i.test(rowTxt)){
+      if(/VANZATORI\s*BILETE\s*II|VÂNZĂTORI\s*BILETE\s*II/i.test(rowTxt)) sectRole = 'Vânzător bilete II';
+      else if(/VÂNZĂTORI\s*I\b|VANZATORI\s*I\b/i.test(rowTxt)) sectRole = 'Vânzător bilete I';
+      else if(/[SȘ]EFI/i.test(rowTxt)) sectRole = 'Șef tren';
+      else if(/MECANICI/i.test(rowTxt)) sectRole = 'Mecanic';
+    }
     if(isHeaderRow(row.items)){
       if(current) blocks.push(current);
       let dayTokens = row.items.filter(i=>/^\d{1,2}$/.test(i.str))
@@ -76,7 +84,7 @@ function splitBlocksStructured(rows){
       // antetul „CO inceput luna 18” are un număr în plus în stânga zilei 1: îl scoatem din coloanele zilelor
       { const i1 = dayTokens.findIndex((t,k)=>t.day===1 && dayTokens[k+1] && dayTokens[k+1].day===2);
         if(i1 > 0) dayTokens = dayTokens.slice(i1); }
-      current = { headerRow: row, dayTokens, codeRows: [], allRows: [] };
+      current = { headerRow: row, dayTokens, codeRows: [], allRows: [], sectRole };
     } else if(current){
       current.allRows.push(row);
       if(!isTimeRow(row.items) && !isCoStartRow(row.items)){
@@ -184,7 +192,7 @@ function splitBlocksStructured(rows){
     const firstname = firstnameFrags.join('');
     const name = (surname || firstname) ? (surname + ' ' + firstname).trim() : ('Bloc ' + (idx+1) + ' (nume neidentificat)');
 
-    let role = 'Necunoscut';
+    let role = b.sectRole || 'Necunoscut';
     if(/Sef\s*tren/i.test(allText)) role = 'Șef tren';
     else if(/V\s*bilete\s*II/i.test(allText)) role = 'Vânzător bilete II';
     else if(/V\s*bilete\s*I\b/i.test(allText)) role = 'Vânzător bilete I';
