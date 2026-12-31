@@ -140,6 +140,8 @@ input[type="text"]:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc2
 <script src="luni.js?v=1"></script>
 </head>
 <body>
+<div id="asteptati" style="position:fixed;inset:0;z-index:9999;background:#0b1220;display:flex;align-items:center;justify-content:center;color:#fff;font-size:1.4rem;font-family:sans-serif">Așteptați…</div>
+
 <div class="app">
 
 <div class="hdr">
@@ -1106,8 +1108,8 @@ function umplePontaj(){
     try{const m=JSON.parse(localStorage.getItem('emx_member')||sessionStorage.getItem('emx_member')||'null');const nm=m&&m.n?String(m.n):'';
       const g=JSON.parse(localStorage.getItem('pontaj_gata')||'null');
       gata=!!(g&&g.name===nm&&Date.now()-g.t<60000);}catch(e){}
-    if((gata||tries>40)&&preiaDinPontaj()){clearInterval(iv);fr.remove();aplicaRolSalariu(rolDinPontaj())}
-    else if(tries>40){clearInterval(iv);fr.remove();preiaDinPontaj();aplicaRolSalariu(rolDinPontaj())}
+    if((gata||tries>40)&&preiaDinPontaj()){clearInterval(iv);fr.remove();aplicaRolSalariu(rolDinPontaj());const aw=document.getElementById('asteptati');if(aw)aw.remove()}
+    else if(tries>40){clearInterval(iv);fr.remove();preiaDinPontaj();aplicaRolSalariu(rolDinPontaj());const aw=document.getElementById('asteptati');if(aw)aw.remove()}
   },500);
 }
 document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') fillLuni(); });
