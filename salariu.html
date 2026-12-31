@@ -914,7 +914,7 @@ function preiaDinPontaj(){
   return true;
 }
 
-document.getElementById('lunaFisa').addEventListener('change', function(){ lunaTouched = true; aplicaNormaLuna(); if(!preiaDinPontaj()&&!IS_ADMIN_SAL)umplePontaj(); });
+document.getElementById('lunaFisa').addEventListener('change', function(){ lunaTouched = true; aplicaNormaLuna(); pontajUmplut=false; umplePontaj(); });
 // AUTO: numele de la intrare + preluare singură la deschidere
 function autoNumeSalariu(){
   try{
@@ -1102,11 +1102,11 @@ function umplePontaj(){
   let tries=0;
   const iv=setInterval(()=>{
     tries++;
-    if(preiaDinPontaj()||tries>40){clearInterval(iv);fr.remove();if(tries>40)preiaDinPontaj()}
+    if(tries>6&&preiaDinPontaj()){clearInterval(iv);fr.remove();aplicaRolSalariu(rolDinPontaj())}else if(tries>40){clearInterval(iv);fr.remove();preiaDinPontaj();aplicaRolSalariu(rolDinPontaj())}
   },500);
 }
 document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') fillLuni(); });
-(async function(){ try{ const meta = await loadAllDocsMeta(); lunaDocs = []; CATS_LIST.forEach(c => (meta[c]||[]).forEach(d => lunaDocs.push(d))); }catch(e){} fillLuni(); aplicaNormaLuna(); autoNumeSalariu(); if(!preiaDinPontaj()&&!IS_ADMIN_SAL)umplePontaj(); incarcaSalariiRoluri();
+(async function(){ try{ const meta = await loadAllDocsMeta(); lunaDocs = []; CATS_LIST.forEach(c => (meta[c]||[]).forEach(d => lunaDocs.push(d))); }catch(e){} fillLuni(); aplicaNormaLuna(); autoNumeSalariu(); umplePontaj(); incarcaSalariiRoluri();
   const na=document.getElementById('numeAngajat');
   if(na&&IS_ADMIN_SAL)na.addEventListener('input',function(){clearTimeout(numeTimer);numeTimer=setTimeout(()=>preiaPersoana(),700)});
 })();
