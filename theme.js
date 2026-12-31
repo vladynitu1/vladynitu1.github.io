@@ -522,7 +522,7 @@ function splitBlocksStructured(rows){
       // antetul „CO inceput luna 18” are un număr în plus în stânga zilei 1: îl scoatem din coloanele zilelor
       { const i1 = dayTokens.findIndex((t,k)=>t.day===1 && dayTokens[k+1] && dayTokens[k+1].day===2);
         if(i1 > 0) dayTokens = dayTokens.slice(i1); }
-      current = { headerRow: row, dayTokens, codeRows: [], allRows: [] };
+      current = { headerRow: row, dayTokens, codeRows: [], allRows: [], sectRole };
     } else if(current){
       current.allRows.push(row);
       if(!isTimeRow(row.items) && !isCoStartRow(row.items)){
@@ -589,7 +589,8 @@ function splitBlocksStructured(rows){
       // separate) — dar NU folosim isAllCapsCode aici, ca să nu respingem un fragment de
       // nume legitim de 2 litere (ex. "AN" din "CRISTIAN").
       const words = t.split(/\s+/).filter(Boolean);
-      if(words.length > 0 && words.every(w => NON_NAME.has(w) || /^efect?$/i.test(w))) return false; // "Serv efec" (fără t) apare la capăt de pagină
+      if(words.length > 0 && words.every(w => NON_NAME.has(w) || /^efect?$/i.test(w))) return false;
+      if(/^(Ore|CO)\b/i.test(t)) return false; // "Serv efec" (fără t) apare la capăt de pagină
       const letters = t.replace(/[^a-zA-ZăâîșțĂÂÎȘȚ]/g, '');
       return letters.length >= 1;
     }
@@ -640,7 +641,7 @@ function splitBlocksStructured(rows){
     const firstname = joinFrags(firstnameFrags);
     const name = (surname || firstname) ? (surname + ' ' + firstname).trim() : ('Bloc ' + (idx+1) + ' (nume neidentificat)');
 
-    let role = 'Necunoscut';
+    let role = b.sectRole || 'Necunoscut';
     if(/Sef\s*tren/i.test(allText)) role = 'Șef tren';
     else if(/V\s*bilete\s*II/i.test(allText)) role = 'Vânzător bilete II';
     else if(/V\s*bilete\s*I\b/i.test(allText)) role = 'Vânzător bilete I';
