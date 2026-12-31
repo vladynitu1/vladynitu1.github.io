@@ -128,7 +128,7 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
 </div>
 
 <div class="hdr">
-  <div><h1>Fișă Pontaj</h1><p>EVIDENȚĂ ORE · v58 • TURNUS 1–12+ • TOATE LUNILE</p></div>
+  <div><h1>Fișă Pontaj</h1><p>EVIDENȚĂ ORE · v58 <span id="autoDbg" style="font-size:.65rem;color:var(--txtd)"></span> • TURNUS 1–12+ • TOATE LUNILE</p></div>
   <div class="hdr-right">
     <button class="yr-badge" id="yrBadge" onclick="openYearModal()">📅 2026</button>
     <button class="btn btn-o" id="editorBtn" style="display:none" onclick="openEditor()">⚙ Turnus-uri</button>
@@ -1231,7 +1231,10 @@ function preiaOre(){
 // (aceeași potrivire ca în index: „Nitu Ionut Vladut” găsește „NITU IONUT” din fișă).
 async function autoDetectScope(){
   // comutarea automată pe rolul persoanei logate merge și pentru admin (nu doar vizitatori)
-  const name=memberNameP();if(!name)return;
+  const name=memberNameP();
+  const dbg=document.getElementById('autoDbg');
+  if(dbg)dbg.textContent='v58 · nume logat: '+(name||'(niciunul)')+' · rol acum: '+ROLE;
+  if(!name)return;
   try{const c=JSON.parse(localStorage.getItem('pontaj_auto')||'null');
     if(c&&c.name===name&&ROLES[c.role])switchScope(c.role,c.loc||DEF_LOC);}catch(e){}
   try{
@@ -1252,8 +1255,9 @@ async function autoDetectScope(){
     const loc=locOfFile(f.doc.filename||'');
     try{localStorage.setItem('pontaj_auto',JSON.stringify({name,role,loc}))}catch(e){}
     switchScope(role,loc);renderRoleBar();
+    if(dbg)dbg.textContent='v58 · nume logat: '+name+' · găsit: '+f.b.name+' ('+r+') · comutat pe: '+role+' '+loc;
     if(typeof autoPreiaPontaj==='function')autoPreiaPontaj();
-  }catch(e){}
+  }catch(e){if(dbg)dbg.textContent='v58 · eroare comutare: '+e.message}
 }
 function memberNameP(){try{const m=JSON.parse(localStorage.getItem('emx_member')||sessionStorage.getItem('emx_member')||'null');return m&&m.n?String(m.n):''}catch(e){return ''}}
 let PREIA_DOCS=[];
