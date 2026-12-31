@@ -1085,7 +1085,7 @@ function pickAnn(rk, sets, filename, block, year){
       var tm = (typeof trTimes === 'function') ? trTimes(x) : null;
       var opH = tm && tm.op ? parseInt(tm.op, 10) : null;
       var night = opH !== null && opH < 3;
-      if (!night && opH >= 12 && code === '216582') { var nx = nextIso(iso), rn = ramaOf(x, nx); if (rn) { r = rn; useIso = nx; } }
+      if (!night && opH >= 12 && x === '216582') { var pv2 = prevIso(iso), rp2 = ramaOf(x, pv2); if (rp2 && rp2 !== r) { r = rp2; useIso = pv2; } }
       if (night) {
         var pv = prevIso(iso), rp = ramaOf(x, pv);
         if (rp) { r = rp; useIso = pv; } /* tren de noapte afisat pe ziua sosirii: rama e din ziua plecarii */
