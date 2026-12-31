@@ -106,7 +106,7 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
 .hol-row{display:flex;gap:10px;padding:2px 0}.hol-date{color:var(--acc);font-family:'Share Tech Mono',monospace}
 .fld{background:var(--surf2);border:1px solid var(--bord2);border-radius:5px;color:var(--txt);font-size:.82rem;padding:6px 9px;width:100%}
 </style>
-<script src="theme.js?v=65"></script>
+<script src="theme.js?v=66"></script>
 <script src="sezon.js?v=5" defer></script>
 <script src="luni.js?v=1"></script>
 </head>
@@ -1600,7 +1600,7 @@ async function autoPreiaPontaj(){
     }
     if(curYear!==savedYear){save();curYear=savedYear;loadYear()}
     curM=savedM;const yb=document.getElementById('yrBadge');if(yb)yb.textContent='📅 '+curYear;renderTags();renderTabs();renderTable();
-    try{localStorage.setItem('pontaj_gata',JSON.stringify({name:name,t:Date.now()}))}catch(e){}
+    try{localStorage.setItem('pontaj_gata',JSON.stringify({name:name,t:Date.now(),role:ROLE,loc:LOC}))}catch(e){}
     const aw=document.getElementById('asteptati');if(aw)aw.remove();
   }catch(e){}
 }

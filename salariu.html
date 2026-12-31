@@ -135,7 +135,7 @@ input[type="text"]:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc2
 .extract-status.err .hl{color:var(--red);font-weight:700}
 .extract-status.busy{border-left-color:var(--acc)}
 </style>
-<script src="theme.js?v=65"></script>
+<script src="theme.js?v=66"></script>
 <script src="sezon.js?v=5" defer></script>
 <script src="luni.js?v=1"></script>
 </head>
@@ -1036,7 +1036,7 @@ function pontajTotals(key){
   const y=Math.floor(key/12), m=key%12;
   let p=null; try{ p=JSON.parse(localStorage.getItem('cfr_'+y)||'null'); }catch(e){}
   if(!p) return null;
-  let role='mecanici', loc=''; try{ const a=JSON.parse(localStorage.getItem('pontaj_auto')||'null'); if(a&&a.role){role=a.role;loc=a.loc||''} else { const r=localStorage.getItem('pontaj_rol'); if(r)role=r; loc=localStorage.getItem('pontaj_loc')||''; } }catch(e){}
+  let role='mecanici', loc=''; try{ const g=JSON.parse(localStorage.getItem('pontaj_gata')||'null'); const a=JSON.parse(localStorage.getItem('pontaj_auto')||'null'); if(g&&g.role){role=g.role;loc=g.loc||''} else if(a&&a.role){role=a.role;loc=a.loc||''} else { const r=localStorage.getItem('pontaj_rol'); if(r)role=r; loc=localStorage.getItem('pontaj_loc')||''; } }catch(e){}
   const DBX=p.DBX||{}, DBL=p.DBL||{};
   let dbm=null;
   if(loc&&DBL[role+'|'+loc]) dbm=DBL[role+'|'+loc];
@@ -1196,7 +1196,7 @@ async function preiaPersoana(numeOverride,silent){
     window.flatOf=t=>String(t.note||'').split(/[\s\/]+/).filter(x=>/^\d/.test(x));
     window.p2m=s=>{if(!s||typeof s!=='string')return -1;const r=s.trim().match(/^(\d{1,3})[:\.](\d{2})$/);return r?+r[1]*60+ +r[2]:-1};
     window.calcTurnusAuto=sg=>{let cur=0,end=0;(sg||[]).forEach(g=>{const a=window.p2m(g.prez),b=window.p2m(g.iesire);if(a<0||b<0)return;let st=a;while(st<cur)st+=1440;let en=b;while(en<=st)en+=1440;cur=en;end=en});return{zile:Math.max(1,Math.ceil(end/1440))}};
-    const themeTxt=await (await fetch('theme.js?v=65')).text();
+    const themeTxt=await (await fetch('theme.js?v=66')).text();
     const fi=themeTxt.indexOf('var FIS = '), fj=themeTxt.indexOf('";',fi);
     const fisCode=JSON.parse(themeTxt.slice(fi+10,fj+1));
     const cut=fisCode.indexOf('function importBlock');
