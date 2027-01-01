@@ -1159,6 +1159,7 @@ function pickAnn(rk, sets, filename, block, year){
       '#azi .az-p em{display:block;font-style:normal;font-size:12px;font-weight:500;color:var(--txtm,#c08a8a);margin-top:3px}#azi .az-p>div{min-width:0}' +
       '#azi .az-p.me{border-color:var(--acc,#ff1f3d)}' +
       '#azi .az-cl{font-size:12px;font-weight:700;color:var(--txtm,#c08a8a);margin:8px 0 6px}' +
+      '#azi .az-mcrew{margin:4px 0 8px 10px;padding-left:10px;border-left:2px solid var(--bord,#3d1414)}#azi .az-mcrew .az-mcr{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:13px;cursor:pointer}#azi .az-mcrew .az-mcr b{font-weight:600;color:var(--txt,#f0d8d8)}#azi .az-mcrew .az-mcr span{flex:none;font-size:11px;color:var(--txtm,#c08a8a)}#azi .az-mcrew .az-none{font-size:12.5px;color:var(--txtm,#c08a8a);padding:3px 0}' +
       '#azi .az-nav{margin:0 0 10px;padding:10px 12px;border-radius:10px;border:2px solid var(--acc,#ff1f3d);background:var(--surf,#0d0808);box-shadow:0 0 14px var(--acc2,rgba(255,31,61,.14))}' +
       '#azi .az-nav.intors{margin:10px 0 0}' +
       '#azi .az-nl{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--acc,#ff1f3d)}' +
@@ -1262,7 +1263,7 @@ function pickAnn(rk, sets, filename, block, year){
     var now = new Date(), off = cur === -1 && pick ? offsetOfDate(pick) : Math.max(cur, 0);
     return new Date(now.getFullYear(), now.getMonth(), now.getDate() + (off || 0));
   }
-  async function monthHtml(hits, dt, key){
+  async function monthHtml(hits, dt, key, all){
     var now = new Date(), y = dt.getFullYear(), m = dt.getMonth(), rows = [], last = new Date(y, m + 1, 0).getDate();
     try { await loadTurnusSets(y); } catch(e){} await loadRame();
     for (var d = 1; d <= last; d++){
@@ -1272,7 +1273,9 @@ function pickAnn(rk, sets, filename, block, year){
         for (var j = 0; j < codes.length; j++){
           var c = normTok(codes[j]); if (!c || seen[c]) continue; seen[c] = 1;
           var train = /\d/.test(c), tm = train ? await timesOf(hits[i], d, c) : '';
-          parts.push('<b>' + (train ? 'Tren ' + trLink(c, isoD(new Date(y, m, d))) : esc(c)) + '</b>' + (tm ? '<em>' + esc(tm) + '</em>' : '') + (train ? tmHtml({ tm:trTimes(c) }) : ''));
+          var crew = train ? crewFor(all || [], hits[i], d, codes[j]) : [];
+          var crewHtml = train ? '<div class="az-mcrew">' + (crew.length ? crew.map(function(x){ return '<div class="az-mcr" data-person="' + esc(x.name) + '" data-role="' + esc(x.role) + '" data-iso="' + isoD(new Date(y, m, d)) + '"><b>' + esc(x.name) + '</b><span>' + esc(x.role) + '</span></div>'; }).join('') : '<div class="az-none">— niciun coleg găsit —</div>') + '</div>' : '';
+          parts.push('<b>' + (train ? 'Tren ' + trLink(c, isoD(new Date(y, m, d))) : esc(c)) + '</b>' + (tm ? '<em>' + esc(tm) + '</em>' : '') + (train ? tmHtml({ tm:trTimes(c) }) : '') + crewHtml);
         }
       }
       var today = d === now.getDate() && m === now.getMonth() && y === now.getFullYear();
@@ -1287,7 +1290,7 @@ function pickAnn(rk, sets, filename, block, year){
     try {
       await loadRame(); var M = await loadMonth(key), hits = findPerson(M.all.filter(function(o){ return !/neidentificat/i.test(o.block.name); }), pName).hits, html;
       if (!hits.length) html = '<div class="az-msg">Nu găsesc persoana în fișele din ' + esc(EMXLuni.labelOf(key)) + '.</div>';
-      else if (pMonth) html = await monthHtml(hits, dt, key);
+      else if (pMonth) html = await monthHtml(hits, dt, key, M.all);
       else {
         var now = new Date(), off = Math.round((Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate()) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
         var r = await compute(off, null, hits[0].block.name);
