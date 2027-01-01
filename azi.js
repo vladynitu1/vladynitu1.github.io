@@ -390,7 +390,7 @@ function buildAnnotation(block, set){
       const si = t.segOf[x.f], sg = t.sg[si], a = { k: t.k, ord: r.d * 1000 + x.f, cap: cap && x.oi === 0 };
       if(!cap && sg && t.first[si] === x.f && sg.prez) a.prez = sg.prez;
       if(sg && t.last[si] === x.f && sg.iesire) a.rem = sg.iesire;
-      if(t.sch && t.sch[x.f] && !(cap && x.oi === 0 && t.sch2 && t.sch2[x.f])) a.sch = t.sch[x.f];
+      if(t.sch && t.sch[x.f] && !(cap && x.oi === 0 && t.sch[x.f] >= '12:00')) a.sch = t.sch[x.f];
       if(t.sch2 && t.sch2[x.f]) a.sch2 = t.sch2[x.f];
       const hasNav = v => v && (String(v.n || '').trim() || String(v.o || '').trim() || String(v.s || '').trim());
       if(!cap && si === 0 && t.first[si] === x.f && hasNav(t.navS)) a.navS = t.navS;
@@ -616,7 +616,7 @@ function pickAnn(rk, sets, filename, block, year){
       var tm = (typeof trTimes === 'function') ? trTimes(x) : null;
       var opH = tm && tm.op ? parseInt(tm.op, 10) : null;
       var night = opH !== null && opH < 3;
-      if (cap && !night && opH >= 12) { var pv2 = prevIso(iso), rp2 = ramaOf(x, pv2), nx2 = nextIso(iso), rn2 = ramaOf(x, nx2); if (rp2 && rp2 !== r && (!rn2 || rn2 === r)) { r = rp2; useIso = pv2; } }
+      if (cap && !night && opH >= 12) { var pv2 = prevIso(iso), rp2 = ramaOf(x, pv2), nx2 = nextIso(iso), rn2 = ramaOf(x, nx2); if (rp2 && rp2 !== r) { r = rp2; useIso = pv2; } }
       if (night) {
         var pv = prevIso(iso), rp = ramaOf(x, pv);
         if (rp) { r = rp; useIso = pv; } /* tren de noapte afisat pe ziua sosirii: rama e din ziua plecarii */
