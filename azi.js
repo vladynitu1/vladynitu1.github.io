@@ -390,7 +390,7 @@ function buildAnnotation(block, set){
       const si = t.segOf[x.f], sg = t.sg[si], a = { k: t.k, ord: r.d * 1000 + x.f, cap: cap && x.oi === 0 };
       if(!cap && sg && t.first[si] === x.f && sg.prez) a.prez = sg.prez;
       if(sg && t.last[si] === x.f && sg.iesire) a.rem = sg.iesire;
-      if((!cap || x.oi > 0) && t.sch && t.sch[x.f]) a.sch = t.sch[x.f];
+      if(t.sch && t.sch[x.f] && !(cap && x.oi === 0 && t.sch2 && t.sch2[x.f])) a.sch = t.sch[x.f];
       if(t.sch2 && t.sch2[x.f]) a.sch2 = t.sch2[x.f];
       const hasNav = v => v && (String(v.n || '').trim() || String(v.o || '').trim() || String(v.s || '').trim());
       if(!cap && si === 0 && t.first[si] === x.f && hasNav(t.navS)) a.navS = t.navS;
