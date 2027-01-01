@@ -106,7 +106,7 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
 .hol-row{display:flex;gap:10px;padding:2px 0}.hol-date{color:var(--acc);font-family:'Share Tech Mono',monospace}
 .fld{background:var(--surf2);border:1px solid var(--bord2);border-radius:5px;color:var(--txt);font-size:.82rem;padding:6px 9px;width:100%}
 </style>
-<script src="theme.js?v=74"></script>
+<script src="theme.js?v=75"></script>
 <script src="sezon.js?v=5" defer></script>
 <script src="luni.js?v=1"></script>
 </head>
@@ -593,7 +593,7 @@ async function loadFromGithub(){
     setSyncStatus('ok','Sincronizat cu GitHub');return true;
   }catch(e){setSyncStatus('err','Eroare: '+e.message);return false}
 }
-function loadYear(){loadYear0();mergeShared();derivePrevYearJan1();try{const _n=new Date();if(curYear===2027&&_n.getFullYear()*12+_n.getMonth()<2027*12+11&&!localStorage.getItem('emx_dec2027_curatat')){Object.values(DBS).forEach(m=>{if(m&&m[11])m[11]={}});localStorage.setItem('emx_dec2027_curatat','1');save()}}catch(e){}}
+function loadYear(){loadYear0();mergeShared();derivePrevYearJan1();try{const _n=new Date();if(curYear===2027&&_n.getFullYear()*12+_n.getMonth()<2027*12+11){Object.values(DBS).forEach(m=>{if(m&&m[11])m[11]={}});localStorage.setItem('emx_dec2027_curatat','1');save()}}catch(e){}}
 // Dacă 1 ianuarie e gol, continuarea se ia din 31 decembrie anul trecut (turnus care trece de miezul nopții).
 function derivePrevYearJan1(){
   try{
