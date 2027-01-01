@@ -712,10 +712,10 @@ function pickAnn(rk, sets, filename, block, year){
     var nvTop = null, nvBot = null;
     r.trains.forEach(function(t){ if (t.navS && !nvTop) nvTop = t.navS; if (t.navE) nvBot = t.navE; });
     return navBox(nvTop, 'dus', isoD2(r.dt)) + r.trains.map(function(t){
-      var hr = (t.prez ? '<span class="az-chip">Prezentare <b>' + esc(t.prez) + '</b></span>' : '') + (t.sch ? '<span class="az-chip">Schimb stația: <b>' + esc(t.sch) + '</b></span>' : '') + (t.rem ? '<span class="az-chip">Remizare <b>' + esc(t.rem) + '</b></span>' : '');
+      var hr = (t.prez ? '<span class="az-chip">Prezentare <b>' + esc(t.prez) + '</b></span>' : '') + (t.sch ? '<span class="az-chip">Schimb stația: <b>' + esc(t.sch) + '</b></span>' : '') + ((t.rem && !t.sch2) ? '<span class="az-chip">Remizare <b>' + esc(t.rem) + '</b></span>' : '');
       var crew = t.crew.length ? 'Cu: ' + t.crew.map(function(c){ return '<a class="az-pn" data-person="' + esc(c.name) + '" data-role="' + esc(c.role) + '">' + esc(c.name) + '</a> <span>(' + esc(c.role) + ')</span>'; }).join(', ') : '<span>Niciun coleg găsit pe acest tren.</span>';
       return '<div class="az-tr"><div class="az-code">Tren ' + esc(t.code) + ramaLink(t.code, isoD2(r.dt)) + (t.span ? ' <small>(ziua ' + esc(t.span) + ')</small>' : '') + '</div>' +
-        (hr ? '<div class="az-hr"' + (t.sch ? ' style="flex-direction:column;align-items:flex-start"' : '') + '>' + hr + '</div>' : '') + tmHtml(t) + (t.sch2 ? '<div class="az-hr" style="flex-direction:column;align-items:flex-start"><span class="az-chip">Schimb stația: <b>' + esc(t.sch2) + '</b></span></div>' : '') + '<div class="az-crew">' + crew + '</div></div>';
+        (hr ? '<div class="az-hr"' + (t.sch ? ' style="flex-direction:column;align-items:flex-start"' : '') + '>' + hr + '</div>' : '') + tmHtml(t) + (t.sch2 ? '<div class="az-hr" style="flex-direction:column;align-items:flex-start"><span class="az-chip">Schimb stația: <b>' + esc(t.sch2) + '</b></span>' + (t.rem ? '<span class="az-chip">Remizare <b>' + esc(t.rem) + '</b></span>' : '') + '</div>' : '') + '<div class="az-crew">' + crew + '</div></div>';
     }).join('') + navBox(nvBot, 'intors', isoD2(r.dt));
   }
   function paint(r, loading){
