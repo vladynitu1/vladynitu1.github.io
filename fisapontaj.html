@@ -106,7 +106,7 @@ tr.totrow td:first-child{color:var(--acc);text-transform:uppercase}
 .hol-row{display:flex;gap:10px;padding:2px 0}.hol-date{color:var(--acc);font-family:'Share Tech Mono',monospace}
 .fld{background:var(--surf2);border:1px solid var(--bord2);border-radius:5px;color:var(--txt);font-size:.82rem;padding:6px 9px;width:100%}
 </style>
-<script src="theme.js?v=72"></script>
+<script src="theme.js?v=73"></script>
 <script src="sezon.js?v=5" defer></script>
 <script src="luni.js?v=1"></script>
 </head>
@@ -1574,11 +1574,10 @@ async function autoPreiaPontaj(){
     const curKey=EMXLuni.currentKey();
     const keys=[curKey-1,curKey,curKey+1]; // luna trecută, curentă și următoare (fișa lunii viitoare se încarcă dinainte)
     const _now=new Date(),savedYear=_now.getFullYear(),savedM=_now.getMonth();
-    try{const _p=JSON.parse(localStorage.getItem('cfr_2027')||'null');if(_p&&!localStorage.getItem('emx_curatat_dec2027')){const _gol=m=>{if(m&&m[11])m[11]={}};_gol(_p.db);Object.values(_p.DBX||{}).forEach(_gol);Object.values(_p.DBL||{}).forEach(_gol);localStorage.setItem('cfr_2027',JSON.stringify(_p));localStorage.setItem('emx_curatat_dec2027','1')}}catch(e){}
     for(const key of keys){
       const y=Math.floor(key/12),luna=(key%12)+1;
       if(y!==curYear){save();curYear=y;loadYear()}
-      const docs=docsLoc(key);if(!docs.length)continue;
+      const docs=docsLoc(key);if(!docs.length){if(key===EMXLuni.currentKey()+1&&y===2027&&luna===12){try{const _p=JSON.parse(localStorage.getItem('cfr_2027')||'null');if(_p){const _g=m=>{if(m&&m[11])m[11]={}};_g(_p.db);Object.values(_p.DBX||{}).forEach(_g);Object.values(_p.DBL||{}).forEach(_g);localStorage.setItem('cfr_2027',JSON.stringify(_p));localStorage.setItem('emx_curatat_dec2027','1')}}catch(e){}}continue}
       const datas=await Promise.all(docs.map(d=>ghRaw('data/'+d._cat+'/'+d.id+'.json').then(x=>({d,x})).catch(()=>({d,x:null}))));
       const found0=[];datas.forEach(({d,x})=>{if(x&&x.rows)splitBlocksStructured(x.rows).forEach(bl=>found0.push({b:bl,doc:d}))});
       const found=findPersonP(found0,name);if(!found.length)continue;
