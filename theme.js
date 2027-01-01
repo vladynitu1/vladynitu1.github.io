@@ -1271,8 +1271,11 @@ function pickAnn(rk, sets, filename, block, year){
       for (var i = 0; i < hits.length; i++){
         var codes = hits[i].block.dayCodes[d] || [];
         for (var j = 0; j < codes.length; j++){
-          var c = normTok(codes[j]); if (!c || seen[c]) continue; seen[c] = 1;
-          var train = /\d/.test(c), tm = train ? await timesOf(hits[i], d, c) : '';
+          var c = normTok(codes[j]); if (!c || seen[c]) continue;
+          var train = TRAIN_RE.test(c);
+          if (!train && !/^(L|CO|CM|TL|REGIE|MAN|MSC|CCC|SP\+SC|SSM|SU|ZLP|VM|EP|CP|AUT|Reg\.Aut)$/i.test(c)) continue; // antete/semnături din PDF, nu coduri de program
+          seen[c] = 1;
+          var tm = train ? await timesOf(hits[i], d, c) : '';
           var crew = train ? crewFor(all || [], hits[i], d, codes[j]) : [];
           var crewHtml = train ? '<div class="az-mcrew">' + (crew.length ? crew.map(function(x){ return '<div class="az-mcr" data-person="' + esc(x.name) + '" data-role="' + esc(x.role) + '" data-iso="' + isoD(new Date(y, m, d)) + '"><b>' + esc(x.name) + '</b><span>' + esc(x.role) + '</span></div>'; }).join('') : '<div class="az-none">— niciun coleg găsit —</div>') + '</div>' : '';
           parts.push('<b>' + (train ? 'Tren ' + trLink(c, isoD(new Date(y, m, d))) : esc(c)) + '</b>' + (tm ? '<em>' + esc(tm) + '</em>' : '') + (train ? tmHtml({ tm:trTimes(c) }) : '') + crewHtml);
