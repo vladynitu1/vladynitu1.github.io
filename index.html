@@ -303,7 +303,7 @@
   .action-sub{ display:none; }
   .admin-row{ justify-content:center; margin:22px 0 0; }
 </style>
-<script src="theme.js?v=81"></script>
+<script src="theme.js?v=82"></script>
 <script src="sezon.js?v=5" defer></script>
 <script src="luni.js?v=1"></script>
 </head>
@@ -352,6 +352,11 @@
       <span class="action-icon">💵</span>
       <span class="action-title">Bani de luat</span>
       <span class="action-sub">registru financiar</span>
+    </a>
+    <a href="#" class="action-btn" id="dormitorBtn" style="display:none;">
+      <span class="action-icon">🛏️</span>
+      <span class="action-title">Dormitor</span>
+      <span class="action-sub">cine e la dormitor</span>
     </a>
     <a href="cs2.html" class="action-btn" id="cs2Btn" style="display:none;">
       <span class="action-icon">🎯</span>
@@ -531,6 +536,7 @@
     $id('connectedBox').style.display = c && adminMode !== 'change' ? '' : 'none';
     $id('baniBtn').style.display = c ? '' : 'none';
     $id('cs2Btn').style.display = c ? '' : 'none';
+    $id('dormitorBtn').style.display = c ? '' : 'none';
   }
   function openAdmin(){
     ['admEmail','admPass','ghTokenInput','setEmail','setPass','setPass2'].forEach(function(i){ $id(i).value = ''; });

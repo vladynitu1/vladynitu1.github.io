@@ -711,7 +711,8 @@ function turnusDefs(set){
     const trn = (t.trene || []).slice().sort((a,b)=>(+a.g||0)-(+b.g||0));
     const sch = fl.map((c,fi)=>{ const x = trn[fi]; return (x && String(x.nr||'').trim().toLowerCase()===c && x.sch) ? x.sch : ''; });
     const sch2 = fl.map((c,fi)=>{ const x = trn[fi]; return (x && String(x.nr||'').trim().toLowerCase()===c && x.sch2) ? x.sch2 : ''; });
-    defs.push({ k, fl, segOf, sg, first, last, zl: turnusZile(segs), navS: t.navS, navE: t.navE, sch, sch2 });
+    const so = fl.map((c,fi)=>{ const x = trn[fi]; return (x && String(x.nr||'').trim().toLowerCase()===c && x.so) ? x.so : ''; });
+    defs.push({ k, fl, segOf, sg, first, last, zl: turnusZile(segs), navS: t.navS, navE: t.navE, sch, sch2, so });
   });
   return defs.sort((a,b) => b.fl.length - a.fl.length);
 }
@@ -833,7 +834,7 @@ function buildAnnotation(block, set){
     const t = byK[r.k];
     const cap = r.d === 1 && !r.used[0].take.some(x => x.f === 0);
     r.used.forEach(u => u.take.forEach(x => {
-      const si = t.segOf[x.f], sg = t.sg[si], a = { k: t.k, ord: r.d * 1000 + x.f, cap: cap && x.oi === 0 };
+      const si = t.segOf[x.f], sg = t.sg[si], a = { k: t.k, ord: r.d * 1000 + x.f, cap: cap && x.oi === 0, si: si, f: x.f, startDay: r.d };
       if(!cap && sg && t.first[si] === x.f && sg.prez) a.prez = sg.prez;
       if(sg && t.last[si] === x.f && sg.iesire) a.rem = sg.iesire;
       if(t.sch && t.sch[x.f] && !(cap && x.oi === 0 && t.sch[x.f] >= '12:00')) a.sch = t.sch[x.f];
@@ -901,6 +902,7 @@ function pickAnn(rk, sets, filename, block, year){
     keys.forEach(function(k){
       if (!sets[k] || !Object.keys(sets[k]).length) return;
       var A = buildAnnotation(block, setVechi(k, sets[k], year)), sc = annScore(A);
+      if (A) A.setKey = k;
       if (sc > bs) { best = A; bs = sc; }
     });
     return best;
@@ -1052,6 +1054,127 @@ function pickAnn(rk, sets, filename, block, year){
 
   /* ---- afișare ---- */
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); }
+
+  /* ---- Dormitor (doar admin): cine e la dormitor în București / Brașov, din fișe + turnusuri ---- */
+  var _dormCache = {};
+  function dormCity(loc){
+    var n = nrmL(loc);
+    if (n.indexOf('brasov') >= 0) return 'Brasov';
+    if (n.indexOf('bucuresti') >= 0 || n.indexOf('baneasa') >= 0) return 'Bucuresti';
+    return '';
+  }
+  function dormTimeline(sg){
+    var cur = 0, out = [];
+    (sg || []).forEach(function(s){
+      var a = t2m(s.prez), b = t2m(s.iesire); if (a < 0 || b < 0) { out.push(null); return; }
+      var st = a; while (st < cur) st += 1440;
+      var en = b; while (en <= st) en += 1440;
+      out.push({ st: st, en: en }); cur = en;
+    });
+    return out;
+  }
+  async function dormitorList(dateStr, city){
+    var p = String(dateStr).split('-'), y = +p[0], mo = +p[1] - 1, dd = +p[2];
+    var key = y * 12 + mo;
+    var M = await loadMonth(key);
+    var sets = await loadTurnusSets(y);
+    var dayStart = new Date(y, mo, dd).getTime(), dayEnd = dayStart + 86400000;
+    var out = [], seen = {};
+    M.all.forEach(function(o){
+      var rk = roleKey(o.block.role); if (!rk) return;
+      var ck = key + '|' + o.block.name + '|' + o.block.role;
+      var ent = _dormCache[ck];
+      if (ent === undefined) {
+        var A = pickAnn(rk, sets, o.doc.filename || '', o.block, y);
+        var defs = {};
+        if (A && A.setKey && sets[A.setKey]) turnusDefs(setVechi(A.setKey, sets[A.setKey], y)).forEach(function(t){ defs[t.k] = t; });
+        ent = { A: A, defs: defs };
+        _dormCache[ck] = ent;
+      }
+      var A2 = ent.A; if (!A2 || !A2.ann) return;
+      var home = (A2.setKey && A2.setKey.indexOf('|') > 0) ? A2.setKey.split('|')[1] : 'București';
+      var occ = {};
+      Object.keys(A2.ann).forEach(function(day){
+        Object.keys(A2.ann[day]).forEach(function(oi){
+          var a = A2.ann[day][oi]; if (a.si === undefined || a.startDay === undefined) return;
+          var ok = a.k + '|' + a.startDay;
+          occ[ok] = occ[ok] || { k: a.k, startDay: a.startDay, segs: {} };
+          occ[ok].segs[a.si] = occ[ok].segs[a.si] || {};
+          if (a.prez) occ[ok].segs[a.si].prez = a.prez;
+          if (a.rem) occ[ok].segs[a.si].rem = a.rem;
+        });
+      });
+      Object.keys(occ).forEach(function(ok){
+        var oc = occ[ok], def = ent.defs[oc.k]; if (!def || def.sg.length < 2) return;
+        var tl = dormTimeline(def.sg);
+        for (var i = 0; i < def.sg.length - 1; i++){
+          if (!oc.segs[i] || !oc.segs[i].rem || !oc.segs[i + 1] || !oc.segs[i + 1].prez) continue;
+          if (!tl[i] || !tl[i + 1]) continue;
+          var c = dormCity(def.so && def.so[def.last[i]]);
+          if (c !== city) continue;
+          var base = new Date(y, mo, oc.startDay).getTime();
+          var from = base + tl[i].en * 60000, to = base + tl[i + 1].st * 60000;
+          if (!(from < dayEnd && to > dayStart)) continue;
+          var dk = o.block.name + '|' + o.block.role + '|' + from;
+          if (seen[dk]) continue; seen[dk] = 1;
+          out.push({ name: o.block.name, role: o.block.role, home: home, k: oc.k, from: from, to: to });
+        }
+      });
+    });
+    out.sort(function(a, b){ return a.from - b.from || a.name.localeCompare(b.name); });
+    return out;
+  }
+  function dormFmt(ts, refDay){
+    var d = new Date(ts), hh = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    return (d.getDate() === refDay ? '' : d.getDate() + ' ' + MS[d.getMonth()] + ' ') + hh;
+  }
+  function openDormitor(){
+    if (!getToken()) return;
+    var old = document.getElementById('emx-dorm'); if (old) old.remove();
+    var now = new Date();
+    var st = { city: 'Bucuresti', date: now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2) };
+    var ov = document.createElement('div'); ov.id = 'emx-dorm';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:999999;display:flex;align-items:flex-start;justify-content:center;padding:max(14px,env(safe-area-inset-top)) 12px 14px;background:rgba(0,0,0,.65);overflow:auto';
+    document.body.appendChild(ov);
+    function paint(list, loading){
+      var refDay = +st.date.split('-')[2];
+      var rows = loading ? '<div style="color:var(--txtm,#c08a8a);padding:10px 0">Se încarcă din fișe…</div>'
+        : (!list.length ? '<div style="color:var(--txtm,#c08a8a);padding:10px 0">Nimeni la dormitor în ' + (st.city === 'Brasov' ? 'Brașov' : 'București') + ' în ziua aleasă.</div>'
+        : list.map(function(x){
+            var dur = Math.round((x.to - x.from) / 60000);
+            return '<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:10px;background:var(--surf2,#160c0c);border:1px solid var(--bord,#3d1414)">' +
+              '<div><b>' + esc(x.name) + '</b><div style="font-size:12px;color:var(--txtm,#c08a8a)">' + esc(x.role) + ' · ' + esc(x.home) + ' · Turnus ' + esc(x.k) + '</div></div>' +
+              '<div style="text-align:right;white-space:nowrap"><b>' + dormFmt(x.from, refDay) + ' → ' + dormFmt(x.to, refDay) + '</b>' +
+              '<div style="font-size:12px;color:var(--txtm,#c08a8a)">' + Math.floor(dur / 60) + ':' + ('0' + (dur % 60)).slice(-2) + ' ore</div></div></div>';
+          }).join(''));
+      ov.innerHTML = '<div style="width:100%;max-width:560px;box-sizing:border-box;margin:auto 0;padding:14px;border-radius:14px;background:var(--surf,#0d0808);border:1px solid var(--acc,#ff1f3d);color:var(--txt,#f0d8d8)">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px"><div style="font-size:18px;font-weight:800">🛏️ Dormitor</div>' +
+        '<button type="button" class="emx-dorm-x" aria-label="Închide" style="width:36px;height:36px;border-radius:9px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txt,#f0d8d8);font-size:18px;cursor:pointer">✕</button></div>' +
+        '<div style="display:flex;gap:6px;margin-bottom:10px">' +
+        '<button type="button" data-city="Bucuresti" style="flex:1;padding:9px;border-radius:9px;cursor:pointer;font:700 14px inherit;border:1px solid var(--acc,#ff1f3d);' + (st.city === 'Bucuresti' ? 'background:var(--acc,#ff1f3d);color:#fff' : 'background:var(--surf2,#160c0c);color:var(--txt,#f0d8d8)') + '">București</button>' +
+        '<button type="button" data-city="Brasov" style="flex:1;padding:9px;border-radius:9px;cursor:pointer;font:700 14px inherit;border:1px solid var(--acc,#ff1f3d);' + (st.city === 'Brasov' ? 'background:var(--acc,#ff1f3d);color:#fff' : 'background:var(--surf2,#160c0c);color:var(--txt,#f0d8d8)') + '">Brașov</button>' +
+        '<input type="date" class="emx-dorm-dt" value="' + st.date + '" style="flex:1.2;padding:8px;border-radius:9px;border:1px solid var(--bord2,#5c1c1c);background:var(--surf2,#160c0c);color:var(--txt,#f0d8d8);font:600 13px inherit;color-scheme:dark">' +
+        '</div><div style="display:flex;flex-direction:column;gap:6px">' + rows + '</div></div>';
+      ov.querySelector('.emx-dorm-x').onclick = function(){ ov.remove(); };
+      Array.prototype.forEach.call(ov.querySelectorAll('[data-city]'), function(b){
+        b.onclick = function(){ st.city = b.getAttribute('data-city'); load(); };
+      });
+      ov.querySelector('.emx-dorm-dt').onchange = function(e){ if (e.target.value) { st.date = e.target.value; load(); } };
+    }
+    var req = 0;
+    function load(){
+      var my = ++req; paint([], true);
+      dormitorList(st.date, st.city).then(function(list){ if (my === req) paint(list, false); })
+        .catch(function(){ if (my === req) paint([], false); });
+    }
+    ov.addEventListener('click', function(e){ if (e.target === ov) ov.remove(); });
+    load();
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('#dormitorBtn');
+    if (b) { e.preventDefault(); openDormitor(); }
+  });
+
   /* ---- rame (programul zilnic la rame, din grupul WhatsApp; data/rame.json) ---- */
   var RAME = null, _rameP = null;
   function loadRame(){
