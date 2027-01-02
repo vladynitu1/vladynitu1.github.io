@@ -546,5 +546,97 @@
   ],
   "TS23": [],
   "_note": "02.01.2027: TS14, TS17, TS20, TS26 remizeaza Brasov Triaj; TS15 Bucuresti Baneasa; TS19, TS25 Cluj Napoca Est; TS22 Timisoara; TS18 si TS24 intra la revizie Alstom prin AT; TS23 revizie Alstom. TS18 plecare Brasov Triaj 06:30 pt 16570, TS21 se formeaza din Bucuresti Baneasa (216575), 216531 format din TS20+TS26 (TS20 pt 16531, TS26 pt 16561)."
+ },
+ "2027-01-03": {
+  "TS14": [
+   "216591",
+   "16570",
+   "16567",
+   "16572",
+   "16577",
+   "16582",
+   "216582"
+  ],
+  "TS15": [
+   "216561",
+   "16561",
+   "16564",
+   "16571",
+   "16574",
+   "16581",
+   "216588"
+  ],
+  "TS16": [
+   "216565",
+   "16565",
+   "16568",
+   "16573",
+   "16576",
+   "16583",
+   "216590"
+  ],
+  "TS17": [
+   "216589",
+   "16541",
+   "16524"
+  ],
+  "TS18": [
+   "216531",
+   "16531",
+   "16544",
+   "216592"
+  ],
+  "TS19": [
+   "216511",
+   "16530",
+   "216530",
+   "216579",
+   "16579",
+   "216586"
+  ],
+  "TS20": [
+   "216585",
+   "16560",
+   "16563",
+   "16566",
+   "216566",
+   "216535",
+   "16535",
+   "216512"
+  ],
+  "TS21": [
+   "16532",
+   "216532"
+  ],
+  "TS22": [
+   "16521",
+   "16534",
+   "216534"
+  ],
+  "TS25": [
+   "216513",
+   "16522",
+   "16523",
+   "216514"
+  ],
+  "TS24": [
+   "216575",
+   "16575",
+   "16580",
+   "16569",
+   "216584",
+   "216593",
+   "16578",
+   "16537"
+  ],
+  "TS26": [
+   "216587",
+   "16562",
+   "16533",
+   "16536",
+   "216536"
+  ],
+  "TS23": [],
+  "_note": "03.01.2027: TS15, TS16, TS18, TS19 remizeaza Brasov Triaj; TS17 Timisoara; TS20, TS25 Cluj Napoca Est; TS22 Bucuresti Baneasa; TS14 si TS21 intra la revizie Alstom prin AT; TS23 revizie Alstom. Atentie: pentru introducere in depoul Alstom la revizie TS14 si TS21: G 216591/TS14 Brasov Triaj-Brasov timpuriu cu plecare ora 06:30 pentru formare tr 16570; tr 16575 in Brasov C peron formeaza tr 16580."
  }
 }
