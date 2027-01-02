@@ -630,7 +630,7 @@ function pickAnn(rk, sets, filename, block, year){
     var p = iso.split('-'), label = (+p[2]) + '.' + p[1] + '.' + p[0];
     var rows = day[rama].map(function(c){
       var tm = (typeof trTimes === 'function') ? trTimes(c) : null;
-      var t = tm ? ((tm.pl || '') + (tm.op ? ' ' + tm.op : '') + ' → ' + (tm.so || '') + (tm.os ? ' ' + tm.os : '')).trim() : '';
+      var t = tm ? ((grivitaFix(tm.pl, c, iso, false) || '') + (tm.op ? ' ' + tm.op : '') + ' → ' + (grivitaFix(tm.so, c, iso, true) || '') + (tm.os ? ' ' + tm.os : '')).trim() : '';
       return '<div data-tren="' + esc(c) + '" data-iso="' + esc(iso) + '" title="Cine e la trenul ' + esc(c) + '" style="display:flex;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:10px;background:var(--surf2,#160c0c);border:1px solid var(--bord,#3d1414);cursor:pointer"><b style="text-decoration:underline dotted;text-underline-offset:3px">Tren ' + esc(c) + '</b>' + (t ? '<span style="color:var(--txtm,#c08a8a);font-size:13px;text-align:right">' + esc(t) + '</span>' : '') + '</div>';
     }).join('');
     var note = day._note ? '<div style="margin-top:10px;font-size:13px;color:var(--txtm,#c08a8a)">⚠ ' + esc(day._note) + '</div>' : '';
@@ -690,10 +690,23 @@ function pickAnn(rk, sets, filename, block, year){
     document.head.appendChild(s);
   }
   var cur = 0, pick = '', reqId = 0, lastName = '', box = null, isOpen = false;   // programul e ascuns până se apasă „Afișează programul”
-  function tmHtml(t){
+
+  /* Rama care intră la revizie Alstom nu merge la Băneasa, ci la București-Grivița (aceleași ore);
+     la fel trenul cu care iese a doua zi dimineață pleacă din Grivița, nu din Băneasa. */
+  function grivitaFix(name, code, iso, isDest){
+    if (!name || !/baneasa|băneasa/i.test(name) || !code || !iso || !RAME) return name;
+    var c = String(code).replace(/\D/g, ''), day = rameDay(iso), r = ramaOf(c, iso);
+    if (!day || !r) return name;
+    var arr = day[r] || [];
+    if (isDest && (day._revizie || []).indexOf(r) >= 0 && arr[arr.length - 1] === c) return 'Bucuresti-Grivita';
+    if (!isDest && arr[0] === c) { var pd = rameDay(prevIso(iso)); if (pd && (pd._revizie || []).indexOf(r) >= 0) return 'Bucuresti-Grivita'; }
+    return name;
+  }
+  function tmHtml(t, code, iso){
     var m = t.tm; if (!m) return '';
-    var a = [m.pl && '<b>' + esc(m.pl) + '</b>', m.op && esc(m.op)].filter(Boolean).join(' ');
-    var b = [m.so && '<b>' + esc(m.so) + '</b>', m.os && esc(m.os)].filter(Boolean).join(' ');
+    var pl = grivitaFix(m.pl, code || t.code, iso, false), so = grivitaFix(m.so, code || t.code, iso, true);
+    var a = [pl && '<b>' + esc(pl) + '</b>', m.op && esc(m.op)].filter(Boolean).join(' ');
+    var b = [so && '<b>' + esc(so) + '</b>', m.os && esc(m.os)].filter(Boolean).join(' ');
     return '<div class="az-tm">🚆 <i>Plecat</i> ' + (a || '–') + ' → <i>Sosit</i> ' + (b || '–') + '</div>';
   }
   function navBox(v, kind, iso){
@@ -715,7 +728,7 @@ function pickAnn(rk, sets, filename, block, year){
       var hr = (t.prez ? '<span class="az-chip">Prezentare <b>' + esc(t.prez) + '</b></span>' : '') + (t.sch ? '<span class="az-chip">Schimb stația: <b>' + esc(t.sch) + '</b></span>' : '') + ((t.rem && !t.sch2) ? '<span class="az-chip">Remizare <b>' + esc(t.rem) + '</b></span>' : '');
       var crew = t.crew.length ? 'Cu: ' + t.crew.map(function(c){ return '<a class="az-pn" data-person="' + esc(c.name) + '" data-role="' + esc(c.role) + '">' + esc(c.name) + '</a> <span>(' + esc(c.role) + ')</span>'; }).join(', ') : '<span>Niciun coleg găsit pe acest tren.</span>';
       return '<div class="az-tr"><div class="az-code">Tren ' + esc(t.code) + ramaLink(t.code, isoD2(r.dt)) + (t.span ? ' <small>(ziua ' + esc(t.span) + ')</small>' : '') + '</div>' +
-        (hr ? '<div class="az-hr"' + (t.sch ? ' style="flex-direction:column;align-items:flex-start"' : '') + '>' + hr + '</div>' : '') + tmHtml(t) + (t.sch2 ? '<div class="az-hr" style="flex-direction:column;align-items:flex-start"><span class="az-chip">Schimb stația: <b>' + esc(t.sch2) + '</b></span>' + (t.rem ? '<span class="az-chip">Remizare <b>' + esc(t.rem) + '</b></span>' : '') + '</div>' : '') + '<div class="az-crew">' + crew + '</div></div>';
+        (hr ? '<div class="az-hr"' + (t.sch ? ' style="flex-direction:column;align-items:flex-start"' : '') + '>' + hr + '</div>' : '') + tmHtml(t, t.code, isoD2(r.dt)) + (t.sch2 ? '<div class="az-hr" style="flex-direction:column;align-items:flex-start"><span class="az-chip">Schimb stația: <b>' + esc(t.sch2) + '</b></span>' + (t.rem ? '<span class="az-chip">Remizare <b>' + esc(t.rem) + '</b></span>' : '') + '</div>' : '') + '<div class="az-crew">' + crew + '</div></div>';
     }).join('') + navBox(nvBot, 'intors', isoD2(r.dt));
   }
   function paint(r, loading){
