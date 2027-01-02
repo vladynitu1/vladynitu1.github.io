@@ -1084,6 +1084,7 @@ function pickAnn(rk, sets, filename, block, year, winStart, winEnd){
     var out = [], seen = {};
     M.all.forEach(function(o){
       var rk = roleKey(o.block.role); if (!rk) return;
+      if (/cluj/i.test(o.doc.filename || '')) return; // Cluj nu are turnusuri încărcate, nu-l potrivi cu Brașov/București
       var hasCodes = false; for (var wd = winStart; wd <= winEnd; wd++) if ((o.block.dayCodes[wd] || []).some(function(t){ return TRAIN_RE.test(normTok(t)); })) { hasCodes = true; break; }
       if (!hasCodes) return;
       var ck = key + '|' + winStart + '|' + o.block.name + '|' + o.block.role;
