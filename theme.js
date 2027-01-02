@@ -821,20 +821,21 @@ function mergePersonBlocks(list){
   return out.map(x => x.t);
 }
 
-function buildAnnotation(block, set){
+function buildAnnotation(block, set, winStart, winEnd){
   const defs = turnusDefs(set); if(!defs.length) return null;
-  const cells = [];
-  for(let d=1; d<=31; d++){
-    cells[d] = [];
-    (block.dayCodes[d] || []).forEach((tok, oi) => { const c = normTok(tok); if(TRAIN_RE.test(c)) cells[d].push({ c: c.toLowerCase(), oi }); });
+  const ws = winStart || 1, we = winEnd || 31, cells = [];
+  for(let d=ws; d<=we; d++){
+    cells[d-ws+1] = [];
+    (block.dayCodes[d] || []).forEach((tok, oi) => { const c = normTok(tok); if(TRAIN_RE.test(c)) cells[d-ws+1].push({ c: c.toLowerCase(), oi }); });
   }
-  const sol = solveTurnusuri(cells, 31, defs), byK = {}; defs.forEach(t => byK[t.k] = t);
+  const sol = solveTurnusuri(cells, we-ws+1, defs), byK = {}; defs.forEach(t => byK[t.k] = t);
   const ann = {};
   sol.res.forEach(r => {
     const t = byK[r.k];
-    const cap = r.d === 1 && !r.used[0].take.some(x => x.f === 0);
+    const startDay = ws + r.d - 1;
+    const cap = startDay === 1 && !r.used[0].take.some(x => x.f === 0);
     r.used.forEach(u => u.take.forEach(x => {
-      const si = t.segOf[x.f], sg = t.sg[si], a = { k: t.k, ord: r.d * 1000 + x.f, cap: cap && x.oi === 0, si: si, f: x.f, startDay: r.d };
+      const si = t.segOf[x.f], sg = t.sg[si], a = { k: t.k, ord: startDay * 1000 + x.f, cap: cap && x.oi === 0, si: si, f: x.f, startDay: startDay };
       if(!cap && sg && t.first[si] === x.f && sg.prez) a.prez = sg.prez;
       if(sg && t.last[si] === x.f && sg.iesire) a.rem = sg.iesire;
       if(t.sch && t.sch[x.f] && !(cap && x.oi === 0 && t.sch[x.f] >= '12:00')) a.sch = t.sch[x.f];
@@ -842,7 +843,7 @@ function buildAnnotation(block, set){
       const hasNav = v => v && (String(v.n || '').trim() || String(v.o || '').trim() || String(v.s || '').trim());
       if(!cap && si === 0 && t.first[si] === x.f && hasNav(t.navS)) a.navS = t.navS;
       if(si === t.sg.length - 1 && t.last[si] === x.f && hasNav(t.navE)) a.navE = t.navE;
-      (ann[u.day] = ann[u.day] || {})[x.oi] = a;
+      (ann[ws + u.day - 1] = ann[ws + u.day - 1] || {})[x.oi] = a;
     }));
   });
   return { ann, unid: sol.unid };
@@ -892,7 +893,7 @@ function dayRangeLabelA(block, day, code, oi, A){
      București + Brașov) -> încearcă toate seturile rolului și îl ia pe cel care se potrivește cel mai bine persoanei. */
   /* Valabilitate turnusuri: setul poate avea valabilDeLa + vechi (orele dinainte de data aceea) */
 function setVechi(key, set, year){ if(!set||!set.valabilDeLa||!set.vechi) return set; var vy=+String(set.valabilDeLa).split('-')[0]; if(year>=vy) return set; var o={}; Object.keys(set).forEach(function(k){ o[k]=Object.assign({},set[k]); var v=set.vechi[k]; if(v) o[k].segmente=v.map(function(x){return{prez:x[0],iesire:x[1]}}); }); return o; }
-function pickAnn(rk, sets, filename, block, year){
+function pickAnn(rk, sets, filename, block, year, winStart, winEnd){
     var loc = fileLoc(filename), keys;
     // Fișa „... bucuresti.pdf” conține și oameni de la Brașov: încercăm întâi punctul din nume,
     // dar dacă alt set al rolului se potrivește mult mai bine persoanei, îl luăm pe acela.
@@ -901,7 +902,7 @@ function pickAnn(rk, sets, filename, block, year){
     var best = null, bs = -1;
     keys.forEach(function(k){
       if (!sets[k] || !Object.keys(sets[k]).length) return;
-      var A = buildAnnotation(block, setVechi(k, sets[k], year)), sc = annScore(A);
+      var A = buildAnnotation(block, setVechi(k, sets[k], year), winStart, winEnd), sc = annScore(A);
       if (A) A.setKey = k;
       if (sc > bs) { best = A; bs = sc; }
     });
@@ -1079,13 +1080,16 @@ function pickAnn(rk, sets, filename, block, year){
     var M = await loadMonth(key);
     var sets = await loadTurnusSets(y);
     var dayStart = new Date(y, mo, dd).getTime(), dayEnd = dayStart + 86400000;
+    var winStart = Math.max(1, dd - 4), winEnd = Math.min(31, dd + 3);
     var out = [], seen = {};
     M.all.forEach(function(o){
       var rk = roleKey(o.block.role); if (!rk) return;
-      var ck = key + '|' + o.block.name + '|' + o.block.role;
+      var hasCodes = false; for (var wd = winStart; wd <= winEnd; wd++) if ((o.block.dayCodes[wd] || []).some(function(t){ return TRAIN_RE.test(normTok(t)); })) { hasCodes = true; break; }
+      if (!hasCodes) return;
+      var ck = key + '|' + winStart + '|' + o.block.name + '|' + o.block.role;
       var ent = _dormCache[ck];
       if (ent === undefined) {
-        var A = pickAnn(rk, sets, o.doc.filename || '', o.block, y);
+        var A = pickAnn(rk, sets, o.doc.filename || '', o.block, y, winStart, winEnd);
         var defs = {};
         if (A && A.setKey && sets[A.setKey]) turnusDefs(setVechi(A.setKey, sets[A.setKey], y)).forEach(function(t){ defs[t.k] = t; });
         ent = { A: A, defs: defs };
