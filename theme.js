@@ -1147,9 +1147,11 @@ function pickAnn(rk, sets, filename, block, year, winStart, winEnd){
         : (!list.length ? '<div style="color:var(--txtm,#c08a8a);padding:10px 0">Nimeni la dormitor în ' + (st.city === 'Brasov' ? 'Brașov' : 'București') + ' în ziua aleasă.</div>'
         : list.map(function(x){
             var dur = Math.round((x.to - x.from) / 60000);
+            var fd = new Date(x.from), td = new Date(x.to);
+            var span = (fd.getDate() !== td.getDate() || fd.getMonth() !== td.getMonth()) ? fd.getDate() + '/' + td.getDate() + ' ' + MS[td.getMonth()] + ' · ' : '';
             return '<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:10px;background:var(--surf2,#160c0c);border:1px solid var(--bord,#3d1414)">' +
               '<div><b>' + esc(x.name) + '</b><div style="font-size:12px;color:var(--txtm,#c08a8a)">' + esc(x.role) + ' · ' + esc(x.home) + ' · Turnus ' + esc(x.k) + '</div></div>' +
-              '<div style="text-align:right;white-space:nowrap"><b>' + dormFmt(x.from, refDay) + ' → ' + dormFmt(x.to, refDay) + '</b>' +
+              '<div style="text-align:right;white-space:nowrap"><b>' + span + dormFmt(x.from, fd.getDate()) + ' → ' + dormFmt(x.to, td.getDate()) + '</b>' +
               '<div style="font-size:12px;color:var(--txtm,#c08a8a)">' + Math.floor(dur / 60) + ':' + ('0' + (dur % 60)).slice(-2) + ' ore</div></div></div>';
           }).join(''));
       ov.innerHTML = '<div style="width:100%;max-width:560px;box-sizing:border-box;margin:auto 0;padding:14px;border-radius:14px;background:var(--surf,#0d0808);border:1px solid var(--acc,#ff1f3d);color:var(--txt,#f0d8d8)">' +
