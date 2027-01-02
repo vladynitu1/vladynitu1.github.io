@@ -1171,15 +1171,15 @@ function pickAnn(rk, sets, filename, block, year){
   }
   var cur = 0, pick = '', reqId = 0, lastName = '', box = null, isOpen = false, viewName = '', viewRole = '';   // programul e ascuns până se apasă „Afișează programul”
 
-  /* Rama care intră la revizie Alstom nu merge la Băneasa, ci la București-Grivița (aceleași ore);
-     la fel trenul cu care iese a doua zi dimineață pleacă din Grivița, nu din Băneasa. */
+  /* Rama care intră la revizie Alstom nu merge la Băneasa, ci la Revizie Alstom (aceleași ore);
+     la fel trenul cu care iese a doua zi dimineață pleacă din Revizie Alstom, nu din Băneasa. */
   function grivitaFix(name, code, iso, isDest){
     if (!name || !/baneasa|băneasa/i.test(name) || !code || !iso || !RAME) return name;
     var c = String(code).replace(/\D/g, ''), day = rameDay(iso), r = ramaOf(c, iso);
     if (!day || !r) return name;
     var arr = day[r] || [];
-    if (isDest && (day._revizie || []).indexOf(r) >= 0 && arr[arr.length - 1] === c) return 'Bucuresti-Grivita';
-    if (!isDest && arr[0] === c) { var pd = rameDay(prevIso(iso)); if (pd && (pd._revizie || []).indexOf(r) >= 0) return 'Bucuresti-Grivita'; }
+    if (isDest && (day._revizie || []).indexOf(r) >= 0 && arr[arr.length - 1] === c) return 'Revizie Alstom';
+    if (!isDest && arr[0] === c) { var pd = rameDay(prevIso(iso)); if (pd && (pd._revizie || []).indexOf(r) >= 0) return 'Revizie Alstom'; }
     return name;
   }
   function tmHtml(t, code, iso){
